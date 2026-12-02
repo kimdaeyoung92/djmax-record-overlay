@@ -24,6 +24,9 @@ DEFAULTS = {
     "auto_offset_min": None,    # 자동 갱신 주기에 더할 분 (설치마다 무작위로 한 번 정해짐)
     "refresh_day": "",          # 수동 새로고침 횟수를 센 날짜
     "refresh_count": 0,         # 그날 수동 새로고침 한 횟수
+    "update_checked_at": 0,     # 마지막으로 새 버전을 확인한 시각
+    "update_latest": "",        # 그때 확인한 최신 버전
+    "update_url": "",           # 최신 버전 다운로드 페이지
 }
 
 _data = dict(DEFAULTS)

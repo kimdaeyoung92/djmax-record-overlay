@@ -21,6 +21,7 @@ import config           # noqa: E402
 import layout as L      # noqa: E402
 import render           # noqa: E402
 import settings         # noqa: E402
+import updater          # noqa: E402
 from core import analyze   # noqa: E402
 from overlay import Layer           # noqa: E402
 from paths import EXAMPLE_FILE, ICON_FILE, LICENSE_DIR, USER_ICON_FILE  # noqa: E402
@@ -145,6 +146,7 @@ class App:
         self._apply_hotkeys()
 
         threading.Thread(target=self._init_tesseract, daemon=True).start()
+        threading.Thread(target=self._check_update, daemon=True).start()
         self.manual_pending = False
         self.root.after(50, self._poll)
         self.refresh_data(force=False)            # 시작: 캐시가 오래됐을 때만 새로 받음
@@ -156,7 +158,14 @@ class App:
     def _build_ui(self):
         root = self.root
         tk.Frame(root, bg=ACCENT, height=4).pack(fill="x")
+        # 새 버전 알림 띠 (새 버전이 있을 때만 보임)
+        self.update_bar = tk.Frame(root, bg="#2a1a24", highlightbackground=ACCENT, highlightthickness=1)
+        self.update_label = tk.Label(self.update_bar, text="", bg="#2a1a24", fg=TEXT, font=font(10, True))
+        self.update_label.pack(side="left", padx=(16, 8), pady=8)
+        self.update_btn = FlatButton(self.update_bar, "다운로드", lambda: None, primary=True)
+        self.update_btn.pack(side="right", padx=(0, 12), pady=6)
         head = tk.Frame(root, bg=BG)
+        self.head_frame = head
         head.pack(fill="x", padx=20, pady=(16, 14))
         tk.Label(head, text=APP_NAME, bg=BG, fg=TEXT, font=font(17, True)).pack(anchor="w")
         tk.Label(head, text="레더 · 버서스 곡의 HARD / MAX 판정 1위 기록 (hard-archive.com)",
@@ -378,6 +387,18 @@ class App:
         if self.panel.visible:
             self._show_panel()
 
+    # -- 새 버전 알림
+    def _check_update(self):
+        res = updater.check()
+        if res:
+            self.events.put(("update", res[0], res[1]))
+
+    def _show_update(self, ver, url):
+        self.update_label.config(text=f"새 버전이 나왔어요: v{ver}  (지금 v{__version__})")
+        self.update_btn.command = lambda: webbrowser.open(url)
+        self.update_bar.pack(fill="x", padx=16, pady=(12, 0), before=self.head_frame)
+        self.log(f"새 버전(v{ver})이 있어요. 위쪽 [다운로드]를 누르면 받는 페이지가 열려요.")
+
     def _open_licenses(self):
         f = LICENSE_DIR / "THIRD_PARTY_NOTICES.txt"
         try:
@@ -394,6 +415,7 @@ class App:
         if path:
             settings.set("tesseract_cmd", path)
             threading.Thread(target=self._init_tesseract, daemon=True).start()
+        threading.Thread(target=self._check_update, daemon=True).start()
 
     def _init_tesseract(self):
         ok, msg = setup_tesseract(settings.get("tesseract_cmd"))
@@ -548,6 +570,8 @@ class App:
                                      ev[2] if ev[1] else "찾을 수 없음 — 설치 후 '경로 지정'을 눌러주세요")
                 elif kind == "game":
                     self._on_game(ev[1])
+                elif kind == "update":
+                    self._show_update(ev[1], ev[2])
                 elif kind == "log":
                     self.log(ev[1])
         except queue.Empty:

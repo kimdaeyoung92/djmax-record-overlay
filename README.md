@@ -39,6 +39,8 @@ DJMAX RESPECT V의 **레더 / 버서스 곡 선택 화면**에서 단축키(기�
 
 설정과 캐시는 `%APPDATA%\DJMAX Record Overlay` 폴더에 저장됩니다.
 
+새 버전이 나오면 설정 창 맨 위에 알림이 뜹니다(하루 한 번 확인). 새 exe로 바꿔 끼우기만 하면 설정은 그대로 이어집니다.
+
 ## 문제 해결
 
 - **곡을 잘못 인식할 때**: `%APPDATA%\DJMAX Record Overlay\debug` 폴더를 확인하세요. 마지막 1장만 저장됩니다. `last_capture.png`는 캡처한 화면, `last_result.json`은 인식 결과입니다.
