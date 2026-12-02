@@ -160,10 +160,13 @@ def card_box(i, align="right", scale=1.0, dx=0.0, dy=0.0):
     """i번째 카드 밑 박스 (x1, y1, x2, y2) — 1080 기준
     align: "right"  = 자켓 왼쪽 끝에서 시작해 오른쪽으로 펼쳐짐 (처음 버전 위치)
            "center" = 자켓 가운데
-           "left"   = 자켓 오른쪽 끝에서 왼쪽으로 펼쳐짐"""
+           "left"   = 자켓 오른쪽 끝에서 왼쪽으로 펼쳐짐
+           "free"   = 자유 배치: 5개가 한 묶음으로 dx, dy만큼 옮겨진 자리 (간격도 크기에 맞춰 줄어듦)"""
     w, h = BOX_W * scale, BOX_H * scale
     jx = L.card_x(i)
-    if align == "center":
+    if align == "free":
+        x1 = L.card_x(0) - 12 + i * L.CARD_STEP * scale
+    elif align == "center":
         x1 = jx + L.JACKET_W / 2 - w / 2
     elif align == "left":
         x1 = jx + L.JACKET_W + 12 - w
@@ -171,6 +174,12 @@ def card_box(i, align="right", scale=1.0, dx=0.0, dy=0.0):
         x1 = jx - 12
     y1 = L.OVERLAY_TOP
     return x1 + dx, y1 + dy, x1 + dx + w, y1 + dy + h
+
+
+def to_free(align, scale, dx, dy):
+    """지금 보이는 자리 그대로 '자유 배치'로 바꿀 때의 dx, dy"""
+    x1, y1, _, _ = card_box(0, align, scale, dx, dy)
+    return x1 - (L.card_x(0) - 12), y1 - L.OVERLAY_TOP
 
 
 def overlay_bounds(align="right", scale=1.0, dx=0.0, dy=0.0, margin=4):

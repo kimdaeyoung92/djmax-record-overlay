@@ -220,9 +220,9 @@ class App:
         Switch(r, settings.get("auto_panel"), lambda v: settings.set("auto_panel", v)).pack(side="right")
 
         r = row(b)
-        tk.Label(r, text="카드 밑 박스 정렬", bg=CARD, fg=TEXT, font=font(10)).pack(side="left")
+        tk.Label(r, text="기록 박스 위치", bg=CARD, fg=TEXT, font=font(10)).pack(side="left")
         self.ui_align = {}
-        for val, label in (("right", "오른쪽"), ("center", "가운데"), ("left", "왼쪽")):
+        for val, label in (("free", "자유"), ("right", "오른쪽"), ("center", "가운데"), ("left", "왼쪽")):
             btn = FlatButton(r, label, lambda v=val: self._set_align(v))
             btn.pack(side="right", padx=(6, 0))
             self.ui_align[val] = btn
@@ -290,7 +290,7 @@ class App:
         col = tk.Frame(r, bg=CARD)
         col.pack(side="left", padx=(6, 0))
         tk.Label(col, text=name, bg=CARD, fg=TEXT, font=font(10, True)).pack(anchor="w")
-        val = tk.Label(col, text="확인 중…", bg=CARD, fg=SUB, font=font(9))
+        val = tk.Label(col, text="확인 중…", bg=CARD, fg=SUB, font=font(9), justify="left")
         val.pack(anchor="w")
         return {"row": r, "dot": dot, "val": val}
 
@@ -526,7 +526,9 @@ class App:
         n = sum(len(v) for v in data.values())
         t = archive.updated_at()
         when = time.strftime("%m/%d %H:%M", time.localtime(t)) if t else "-"
-        self._set_status(self.st_data, OK, f"{n:,}개 패턴  ·  {when} 갱신")
+        nxt = time.strftime("%m/%d %H:%M", time.localtime(t + settings.auto_refresh_hours() * 3600)) if t else "-"
+        self._set_status(self.st_data, OK, f"{n:,}개 패턴  ·  {when} 받음\n"
+                                           f"하루 1번 자동 갱신 (다음: {nxt}쯤)")
         self.log("랭킹 데이터 준비 완료")
 
     # ============================================================ 게임 창 감시
@@ -740,9 +742,9 @@ class App:
         bar = tk.Frame(bd, bg=CARD, highlightbackground=ACCENT, highlightthickness=2)
         tk.Label(bar, text="위치 · 크기 조정", bg=CARD, fg=TEXT, font=font(11, True)).pack(
             side="left", padx=(14, 16), pady=8)
-        tk.Label(bar, text="카드 박스 정렬", bg=CARD, fg=SUB, font=font(9)).pack(side="left")
+        tk.Label(bar, text="기록 박스 위치", bg=CARD, fg=SUB, font=font(9)).pack(side="left")
         self.bd_align = {}
-        for val, label in (("left", "왼쪽"), ("center", "가운데"), ("right", "오른쪽")):
+        for val, label in (("left", "왼쪽"), ("center", "가운데"), ("right", "오른쪽"), ("free", "자유")):
             btn = FlatButton(bar, label, lambda v=val: self._set_align(v))
             btn.pack(side="left", padx=(6, 0))
             self.bd_align[val] = btn
@@ -750,7 +752,8 @@ class App:
         FlatButton(bar, "완료", self._end_edit, primary=True).pack(side="left", padx=(6, 14))
         cv.create_window(w // 2, 16, window=bar, anchor="n")
         hint = tk.Label(bd, text="박스나 패널을 드래그해서 옮기고, 핑크색 모서리를 끌어서 크기를 바꾸세요.  "
-                                 "(예시 화면이에요 — 실제 게임에서도 같은 자리에 떠요)",
+                                 "기록 박스를 끌어서 옮기면 '자유'로 바뀌고, 왼쪽·가운데·오른쪽을 누르면 "
+                                 "카드 밑 정해진 자리로 돌아가요.  (예시 화면 — 실제 게임에서도 같은 자리에 떠요)",
                         bg="#000000", fg="#dddddd", font=font(9))
         cv.create_window(w // 2, 70, window=hint, anchor="n")
         bd.update_idletasks()
@@ -765,9 +768,14 @@ class App:
         self.panel.raise_()
 
     def _set_align(self, val):
+        prm = self._card_params()
+        if val == "free":
+            if prm["align"] != "free":     # 지금 자리 그대로 자유 배치로
+                dx, dy = render.to_free(prm["align"], prm["scale"], prm["dx"], prm["dy"])
+                settings.set("card_offset", [round(dx, 1), round(dy, 1)])
+        else:
+            settings.set("card_offset", [0, 0])     # 왼쪽/가운데/오른쪽은 카드 밑 정해진 자리
         settings.set("card_align", val)
-        off = settings.get("card_offset") or [0, 0]
-        settings.set("card_offset", [0, off[1]])   # 정렬을 고르면 좌우로 옮긴 건 0으로 (위아래는 유지)
         self._sync_align_buttons()
         if self.editing:
             self._show_cards()
@@ -814,6 +822,12 @@ class App:
                 x1, y1, x2, y2 = render.card_box(i, **prm)
                 if x2 - corner <= px <= x2 and y2 - corner <= py <= y2:
                     d["mode"] = "resize"
+            if d["mode"] == "move" and prm["align"] != "free":
+                # 끌어서 옮기면 자동으로 '자유' 배치로 바뀜 (지금 자리에서 시작)
+                fdx, fdy = render.to_free(prm["align"], prm["scale"], prm["dx"], prm["dy"])
+                prm = dict(prm, align="free", dx=fdx, dy=fdy)
+                settings.set("card_align", "free")
+                self._sync_align_buttons()
             d.update(prm=dict(prm))
         try:
             layer.canvas.config(cursor="size_nw_se" if d["mode"] == "resize" else "fleur")
@@ -863,6 +877,7 @@ class App:
         else:
             self.cards.canvas.config(cursor="fleur")
             prm = self.card_prm
+            settings.set("card_align", prm["align"])
             settings.set("card_offset", [round(prm["dx"], 1), round(prm["dy"], 1)])
             settings.set("card_scale", round(prm["scale"], 3))
 
