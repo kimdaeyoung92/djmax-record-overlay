@@ -601,8 +601,8 @@ class App:
         x, y, w, h = rect
         s = w / L.BASE_W
         prm = self._card_params(**over)
-        results = self.results if (self.results and not self.editing) else \
-            (self.results or render.demo_results(settings.get("my_id")))
+        # 조정 모드는 실제 기록·아이디 대신 항상 예시 데이터(player)로 보여줌
+        results = render.demo_results() if self.editing else self.results
         bx1, by1, bx2, by2 = render.overlay_bounds(**prm)
         self.cards.show(x + round(bx1 * s), y + round(by1 * s),
                         round((bx2 - bx1) * s), round((by2 - by1) * s),

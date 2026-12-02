@@ -133,7 +133,8 @@ class _Pen:
 
 
 # ---------------------------------------------------------------- 예시 데이터 (조정 모드)
-def demo_results(my_id=""):
+def demo_results():
+    """조정 모드에서 보여줄 가짜 기록 (실제 아이디·기록은 안 씀, 플레이어는 전부 'player')"""
     rec = lambda r, b, s, p: {"rate": r, "badge": b, "score": s, "player": p}
     none = {"rate": "--", "badge": "", "score": "", "player": ""}
     out = []
@@ -142,7 +143,7 @@ def demo_results(my_id=""):
                                        ("4B", 10, "Example Five"))):
         out.append({"card": {"button": btn}, "level": lv, "title": t, "note": "",
                     "hard": rec("99.98%", "MAX COMBO" if i % 2 else "PERFECT PLAY",
-                                "999874", "player" if i % 2 else (my_id or "player")),
+                                "999874", "player"),
                     "max": rec("98.21%", "MAX COMBO", "982157", "player") if i != 1 else none})
     return out
 
@@ -211,8 +212,8 @@ PANEL_SCALE_MIN, PANEL_SCALE_MAX = 0.5, 2.5
 
 def panel_ops(results, hotkey="Home", show_key="Insert", edit=False, scale=1.0, my_id=""):
     """패널 안쪽 좌표 (0,0 기준, 배율 적용). (ops, w, h) 반환"""
-    if edit and not results:
-        results = demo_results(my_id)
+    if edit:
+        results = demo_results()          # 조정 모드는 항상 예시 데이터
     W, pad, gap = L.PANEL_W, 12, 8
     block_h = 82
     n = len(results)
