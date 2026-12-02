@@ -2,7 +2,7 @@
 
 # hard-archive 기록 자동 갱신 주기(시간). 사이트 부담을 나누려고 설치마다
 # ±AUTO_JITTER_MIN분 범위에서 무작위로 정한 값을 더함 (예: 어떤 PC는 10시간 40분, 어떤 PC는 13시간 5분)
-CACHE_HOURS = 12
+CACHE_HOURS = 24
 AUTO_JITTER_MIN = 120
 
 # 프로그램이 켜져 있는 동안 자동 갱신이 필요한지 확인하는 간격(분)
