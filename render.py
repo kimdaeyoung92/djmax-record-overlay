@@ -155,24 +155,30 @@ COL_DIVIDER = "#2a2a34"
 BOX_SCALE_MIN, BOX_SCALE_MAX = 0.6, 1.0  # 1.0보다 크면 옆 박스와 겹침
 
 
-def card_box(i, align="left", scale=1.0, dx=0.0, dy=0.0):
-    """i번째 카드 밑 박스 (x1, y1, x2, y2) — 1080 기준"""
+def card_box(i, align="right", scale=1.0, dx=0.0, dy=0.0):
+    """i번째 카드 밑 박스 (x1, y1, x2, y2) — 1080 기준
+    align: "right"  = 자켓 왼쪽 끝에서 시작해 오른쪽으로 펼쳐짐 (처음 버전 위치)
+           "center" = 자켓 가운데
+           "left"   = 자켓 오른쪽 끝에서 왼쪽으로 펼쳐짐"""
     w, h = BOX_W * scale, BOX_H * scale
+    jx = L.card_x(i)
     if align == "center":
-        x1 = L.card_x(i) + L.JACKET_W / 2 - w / 2
+        x1 = jx + L.JACKET_W / 2 - w / 2
+    elif align == "left":
+        x1 = jx + L.JACKET_W + 12 - w
     else:
-        x1 = L.card_x(i) - 12
+        x1 = jx - 12
     y1 = L.OVERLAY_TOP
     return x1 + dx, y1 + dy, x1 + dx + w, y1 + dy + h
 
 
-def overlay_bounds(align="left", scale=1.0, dx=0.0, dy=0.0, margin=4):
+def overlay_bounds(align="right", scale=1.0, dx=0.0, dy=0.0, margin=4):
     a = card_box(0, align, scale, dx, dy)
     b = card_box(L.CARD_COUNT - 1, align, scale, dx, dy)
     return a[0] - margin, a[1] - margin, b[2] + margin, b[3] + margin
 
 
-def overlay_ops(results, align="left", scale=1.0, dx=0.0, dy=0.0, edit=False, my_id=""):
+def overlay_ops(results, align="right", scale=1.0, dx=0.0, dy=0.0, edit=False, my_id=""):
     ops = []
     for i, r in enumerate(results[:L.CARD_COUNT]):
         x1, y1, _, _ = card_box(i, align, scale, dx, dy)

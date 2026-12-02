@@ -213,7 +213,7 @@ class App:
         r = row(b)
         tk.Label(r, text="카드 밑 박스 정렬", bg=CARD, fg=TEXT, font=font(10)).pack(side="left")
         self.ui_align = {}
-        for val, label in (("center", "가운데"), ("left", "왼쪽")):
+        for val, label in (("right", "오른쪽"), ("center", "가운데"), ("left", "왼쪽")):
             btn = FlatButton(r, label, lambda v=val: self._set_align(v))
             btn.pack(side="right", padx=(6, 0))
             self.ui_align[val] = btn
@@ -718,7 +718,7 @@ class App:
             side="left", padx=(14, 16), pady=8)
         tk.Label(bar, text="카드 박스 정렬", bg=CARD, fg=SUB, font=font(9)).pack(side="left")
         self.bd_align = {}
-        for val, label in (("left", "왼쪽"), ("center", "가운데")):
+        for val, label in (("left", "왼쪽"), ("center", "가운데"), ("right", "오른쪽")):
             btn = FlatButton(bar, label, lambda v=val: self._set_align(v))
             btn.pack(side="left", padx=(6, 0))
             self.bd_align[val] = btn
@@ -742,6 +742,8 @@ class App:
 
     def _set_align(self, val):
         settings.set("card_align", val)
+        off = settings.get("card_offset") or [0, 0]
+        settings.set("card_offset", [0, off[1]])   # 정렬을 고르면 좌우로 옮긴 건 0으로 (위아래는 유지)
         self._sync_align_buttons()
         if self.editing:
             self._show_cards()

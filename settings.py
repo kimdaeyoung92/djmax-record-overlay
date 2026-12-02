@@ -15,7 +15,8 @@ DEFAULTS = {
     "tesseract_cmd": "",        # 비워두면 자동으로 찾음
     "my_id": "",                # 내 아이디 (기록에 이 아이디가 있으면 이름 뒤에 내 아이콘 표시)
     "my_icon": False,           # True면 직접 고른 아이콘(my_icon.png), False면 기본 사자 아이콘
-    "card_align": "left",       # 카드 밑 박스 정렬: "left"(자켓 왼쪽에 맞춤) / "center"(자켓 가운데)
+    "card_align": "right",      # 카드 밑 박스 정렬: "left" / "center" / "right" (render.card_box 참고)
+    "align_v2": False,          # 정렬 이름 바꾼 뒤 옛 설정을 옮겼는지
     "card_offset": [0, 0],      # 카드 밑 박스 5개 전체 이동량 [x, y] (1920x1080 기준)
     "card_scale": 1.0,          # 카드 밑 박스 크기 배율
     "panel_pos": None,          # 오른쪽 패널 왼쪽 위 위치 [x, y] (1920x1080 기준). None=오른쪽 가운데
@@ -36,6 +37,11 @@ def load():
         if SETTINGS_FILE.exists():
             saved = json.loads(SETTINGS_FILE.read_text(encoding="utf-8"))
             _data.update({k: v for k, v in saved.items() if k in DEFAULTS})
+            # 예전 "left"(자켓 왼쪽에서 시작)는 지금의 "right"
+            if not saved.get("align_v2"):
+                if saved.get("card_align", "left") == "left":
+                    _data["card_align"] = "right"
+                _data["align_v2"] = True
             # 이전 기본값(F8/F9) 그대로면 새 기본값(Insert/Home)으로 바꿈
             if saved.get("hotkey_show") == "F8" and saved.get("hotkey_panel") == "F9":
                 _data["hotkey_show"], _data["hotkey_panel"] = "Insert", "Home"
