@@ -191,6 +191,12 @@ if IS_WIN:
         style = user32.GetWindowLongW(hwnd, GWL_EXSTYLE)
         user32.SetWindowLongW(hwnd, GWL_EXSTYLE, style | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW)
 
+    def cursor_pos():
+        """마우스의 실제 화면 좌표 (드래그 중 창이 움직여도 정확함)"""
+        pt = wt.POINT()
+        user32.GetCursorPos(ctypes.byref(pt))
+        return pt.x, pt.y
+
     def set_clickthrough(hwnd, on: bool):
         style = user32.GetWindowLongW(hwnd, GWL_EXSTYLE)
         style = (style | WS_EX_TRANSPARENT) if on else (style & ~WS_EX_TRANSPARENT)
@@ -281,6 +287,9 @@ else:
 
     def show_noactivate(hwnd, x, y, w, h):
         pass
+
+    def cursor_pos():
+        return None
 
     def set_clickthrough(hwnd, on):
         pass

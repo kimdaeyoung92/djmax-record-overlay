@@ -801,11 +801,18 @@ class App:
         self.log("박스와 패널을 기본 위치·크기로 되돌렸어요.")
 
     # -- 드래그
+    @staticmethod
+    def _mouse(e):
+        """마우스 화면 좌표. Windows에서는 OS에 직접 물어봄
+        (창을 움직이는 중에는 tkinter의 x_root가 옛 창 위치 기준으로 계산돼서 튀는 문제가 있음)"""
+        return winapi.cursor_pos() or (e.x_root, e.y_root)
+
     def _drag_start(self, which, e):
         layer = self.cards if which == "card" else self.panel
         x, y, w, h = layer.geom
         s = self.edit_rect[2] / L.BASE_W
-        d = {"which": which, "mx": e.x_root, "my": e.y_root, "x": x, "y": y, "s": s, "mode": "move"}
+        mx, my = self._mouse(e)
+        d = {"which": which, "mx": mx, "my": my, "x": x, "y": y, "s": s, "mode": "move"}
         if which == "panel":
             ps = float(settings.get("panel_scale") or 1.0)
             corner = 30 * ps * s
@@ -839,7 +846,8 @@ class App:
         d = self.drag
         if not d:
             return
-        dx, dy = e.x_root - d["mx"], e.y_root - d["my"]
+        mx, my = self._mouse(e)
+        dx, dy = mx - d["mx"], my - d["my"]
         s = d["s"]
         if d["which"] == "panel":
             if d["mode"] == "move":
@@ -852,7 +860,9 @@ class App:
         else:
             prm = d["prm"]
             if d["mode"] == "move":
-                self._show_cards(dx=prm["dx"] + dx / s, dy=prm["dy"] + dy / s)
+                # 다시 그리지 않고 창만 옮김 (부드럽고 정확함). 저장은 놓을 때
+                self.cards.move(d["x"] + dx, d["y"] + dy)
+                d["moved"] = (dx, dy)
             else:
                 base_w = render.BOX_W * prm["scale"] * s
                 k = 2 if prm["align"] == "center" else 1     # 가운데 정렬은 양쪽으로 커짐
@@ -877,9 +887,17 @@ class App:
         else:
             self.cards.canvas.config(cursor="fleur")
             prm = self.card_prm
+            if "moved" in d:                      # 옮긴 만큼 자유 배치 위치에 더함
+                mdx, mdy = d["moved"]
+                p0 = d["prm"]
+                prm = dict(p0, dx=p0["dx"] + mdx / d["s"], dy=p0["dy"] + mdy / d["s"])
+                self.card_prm = prm
             settings.set("card_align", prm["align"])
             settings.set("card_offset", [round(prm["dx"], 1), round(prm["dy"], 1)])
             settings.set("card_scale", round(prm["scale"], 3))
+            self._sync_align_buttons()
+            self._show_cards()                    # 저장한 값으로 다시 그려서 화면과 설정을 맞춤
+            self._raise_layers()
 
     def run(self):
         self.root.mainloop()
