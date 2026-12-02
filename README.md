@@ -9,6 +9,8 @@ DJMAX RESPECT V의 **레더 / 버서스 곡 선택 화면**에서 단축키(기�
 
 ## 설치
 
+> 처음 쓰는 분은 단계별로 자세히 정리한 **[설치법.txt](설치법.txt)**를 보세요.
+
 1. [Releases](../../releases)에서 **`DJMAX-Record-Overlay.exe`**를 받으세요.
 2. 받은 exe를 실행하면 끝입니다. 따로 설치할 것은 없습니다. 글자 인식 프로그램(Tesseract)도 exe 안에 들어 있습니다.
 
