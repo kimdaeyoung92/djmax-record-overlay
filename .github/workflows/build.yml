@@ -1,9 +1,11 @@
 name: Build exe
 
-# v로 시작하는 태그(예: v1.0.0)를 올리면 exe를 만들어서 Releases에 올림.
-# Actions 탭에서 직접 실행(Run workflow)하면 exe만 만들어서 Artifacts로 받을 수 있음.
+# - main에 코드를 올리면: exe를 만들어 보고 Actions의 Artifacts에만 올림 (빌드 확인용)
+# - v로 시작하는 태그(예: v1.0.0)를 올리면: exe를 만들어서 Releases에 공개
+# - Actions 탭에서 직접 실행(Run workflow)도 가능
 on:
   push:
+    branches: ["main"]
     tags: ["v*"]
   workflow_dispatch:
 
