@@ -17,6 +17,7 @@ import winapi
 winapi.set_dpi_aware()   # tkinter 창 만들기 전에 호출해야 함
 
 import archive          # noqa: E402
+import config           # noqa: E402
 import layout as L      # noqa: E402
 import render           # noqa: E402
 import settings         # noqa: E402
@@ -144,8 +145,10 @@ class App:
         self._apply_hotkeys()
 
         threading.Thread(target=self._init_tesseract, daemon=True).start()
-        self.refresh_data(force=False)
+        self.manual_pending = False
         self.root.after(50, self._poll)
+        self.refresh_data(force=False)            # 시작: 캐시가 오래됐을 때만 새로 받음
+        self.root.after(config.AUTO_CHECK_MINUTES * 60 * 1000, self._auto_check)
         self.root.after(500, self._watch_game)
         self.log("준비 중…")
 
@@ -170,7 +173,7 @@ class App:
         b = card(left, "상태")
         self.st_data = self._status_row(b, "랭킹 데이터")
         self.btn_refresh = FlatButton(self.st_data["row"], "랭킹 새로고침",
-                                      lambda: self.refresh_data(force=True), primary=True)
+                                      self._on_refresh_click, primary=True)
         self.btn_refresh.pack(side="right")
         self.st_ocr = self._status_row(b, "글자 인식 (Tesseract)")
         FlatButton(self.st_ocr["row"], "경로 지정", self._pick_tesseract).pack(side="right")
@@ -439,16 +442,48 @@ class App:
         self._render_recent()
 
     # ============================================================ 데이터
-    def refresh_data(self, force=True):
+    def _update_refresh_button(self):
+        if self.loading:
+            return
+        left = settings.manual_refresh_left()
+        total = config.MANUAL_REFRESH_PER_DAY
+        if left > 0:
+            self.btn_refresh.config(text=f"랭킹 새로고침  {left}/{total}")
+            self.btn_refresh.set_primary(True)
+        else:
+            self.btn_refresh.config(text="오늘 횟수 다 씀")
+            self.btn_refresh.set_primary(False)
+
+    def _on_refresh_click(self):
+        if self.loading:
+            return
+        if settings.manual_refresh_left() <= 0:
+            self.log(f"새로고침은 하루 {config.MANUAL_REFRESH_PER_DAY}번까지예요. "
+                     "내일 다시 누를 수 있고, 자동 갱신은 계속돼요.")
+            return
+        settings.use_manual_refresh()
+        self.refresh_data(force=True, manual=True)
+
+    def _auto_check(self):
+        """켜져 있는 동안 주기적으로: 자동 갱신 시간이 지났으면 받기 (수동 횟수와 별개)"""
+        self._update_refresh_button()           # 날짜가 바뀌면 횟수 다시 표시
+        if not self.loading and archive.needs_refresh(settings.auto_refresh_hours()):
+            self.refresh_data(force=False)
+        self.root.after(config.AUTO_CHECK_MINUTES * 60 * 1000, self._auto_check)
+
+    def refresh_data(self, force=True, manual=False):
         if self.loading:
             return
         self.loading = True
+        self.manual_pending = manual
         self.btn_refresh.config(text="받는 중…")
         self._set_status(self.st_data, WARN, "기록 불러오는 중…")
+        hours = settings.auto_refresh_hours()
 
         def work():
             try:
-                data = archive.load(force=force, log=lambda m: self.events.put(("log", m)))
+                data = archive.load(force=force, log=lambda m: self.events.put(("log", m)),
+                                    max_age_hours=hours)
                 self.events.put(("data", data, None))
             except Exception as e:
                 self.events.put(("data", None, str(e)))
@@ -457,10 +492,13 @@ class App:
 
     def _on_data(self, data, err):
         self.loading = False
-        self.btn_refresh.config(text="랭킹 새로고침")
+        if data is None and self.manual_pending:
+            settings.use_manual_refresh(-1)      # 실패하면 횟수 돌려줌
+        self.manual_pending = False
+        self._update_refresh_button()
         if data is None:
             self._set_status(self.st_data, ERR, f"불러오기 실패: {err[:40]}")
-            self.log("랭킹을 받지 못했어요. 인터넷 연결을 확인하고 새로고침을 눌러주세요.")
+            self.log("랭킹을 받지 못했어요. 인터넷 연결을 확인해주세요.")
             return
         self.data = data
         n = sum(len(v) for v in data.values())

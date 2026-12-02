@@ -1,5 +1,9 @@
 """사용자 설정 (UI에서 바꾸면 settings.json에 저장됨)."""
+import datetime
 import json
+import random
+
+import config
 
 from paths import DEFAULT_ICON_FILE, SETTINGS_FILE, USER_ICON_FILE, migrate_old_files
 
@@ -16,6 +20,9 @@ DEFAULTS = {
     "card_scale": 1.0,          # 카드 밑 박스 크기 배율
     "panel_pos": None,          # 오른쪽 패널 왼쪽 위 위치 [x, y] (1920x1080 기준). None=오른쪽 가운데
     "panel_scale": 1.0,         # 오른쪽 패널 크기 배율
+    "auto_offset_min": None,    # 자동 갱신 주기에 더할 분 (설치마다 무작위로 한 번 정해짐)
+    "refresh_day": "",          # 수동 새로고침 횟수를 센 날짜
+    "refresh_count": 0,         # 그날 수동 새로고침 한 횟수
 }
 
 _data = dict(DEFAULTS)
@@ -54,3 +61,27 @@ def icon_path():
     if get("my_icon") and USER_ICON_FILE.exists():
         return USER_ICON_FILE
     return DEFAULT_ICON_FILE
+
+
+def auto_refresh_hours() -> float:
+    """이 PC의 자동 갱신 주기(시간): 12시간 ± 최대 2시간 (처음 한 번 무작위로 정해서 저장)"""
+    off = get("auto_offset_min")
+    if off is None:
+        off = random.randint(-config.AUTO_JITTER_MIN, config.AUTO_JITTER_MIN)
+        set("auto_offset_min", off)
+    return config.CACHE_HOURS + off / 60
+
+
+def manual_refresh_left() -> int:
+    """오늘 남은 수동 새로고침 횟수"""
+    today = datetime.date.today().isoformat()
+    used = get("refresh_count") if get("refresh_day") == today else 0
+    return max(0, config.MANUAL_REFRESH_PER_DAY - int(used))
+
+
+def use_manual_refresh(delta: int = 1):
+    """수동 새로고침 1회 사용 (delta=-1이면 실패해서 돌려줌)"""
+    today = datetime.date.today().isoformat()
+    used = get("refresh_count") if get("refresh_day") == today else 0
+    _data["refresh_day"] = today
+    set("refresh_count", max(0, int(used) + delta))

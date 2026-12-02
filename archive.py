@@ -73,12 +73,18 @@ def updated_at() -> float | None:
     return CACHE_FILE.stat().st_mtime if CACHE_FILE.exists() else None
 
 
-def load(force: bool = False, log=print) -> dict:
+def needs_refresh(max_age_hours: float) -> bool:
+    if not CACHE_FILE.exists():
+        return True
+    return (time.time() - CACHE_FILE.stat().st_mtime) / 3600 >= max_age_hours
+
+
+def load(force: bool = False, log=print, max_age_hours: float | None = None) -> dict:
     """캐시가 있고 오래되지 않았으면 캐시 사용, 아니면 새로 받기."""
-    if not force and CACHE_FILE.exists():
-        age_h = (time.time() - CACHE_FILE.stat().st_mtime) / 3600
-        if age_h < config.CACHE_HOURS:
-            return json.loads(CACHE_FILE.read_text(encoding="utf-8"))
+    if max_age_hours is None:
+        max_age_hours = config.CACHE_HOURS
+    if not force and not needs_refresh(max_age_hours):
+        return json.loads(CACHE_FILE.read_text(encoding="utf-8"))
     try:
         data = fetch_all()
     except Exception as e:  # 네트워크 실패 시 오래된 캐시라도 사용
