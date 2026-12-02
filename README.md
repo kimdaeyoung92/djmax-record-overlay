@@ -66,7 +66,7 @@ python app.py
 
 ### exe 만들기
 - **내 PC에서**: `build_exe.bat`을 실행하면 `dist/DJMAX-Record-Overlay.exe`가 생깁니다. 설치된 Tesseract가 exe 안에 같이 들어갑니다.
-- **GitHub에서 자동으로**: `v1.0.1`처럼 `v`로 시작하는 태그를 push하면 GitHub Actions가 exe를 만들어 Releases에 올립니다 (`.github/workflows/build.yml`).
+- **GitHub에서 자동으로**: 저장소의 Releases에서 새 릴리스를 만들어 Publish 하거나(태그 예: `v1.0.1`), `v`로 시작하는 태그를 push하면 GitHub Actions가 exe를 만들어 그 릴리스에 붙입니다 (`.github/workflows/build.yml`).
 
 ### 테스트
 - `python tools/smoke_test.py`: 예시 화면(`example.png`)으로 글자 인식이 되는지 확인합니다.
