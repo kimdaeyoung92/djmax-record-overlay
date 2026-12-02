@@ -64,7 +64,7 @@ def icon_path():
 
 
 def auto_refresh_hours() -> float:
-    """이 PC의 자동 갱신 주기(시간): 12시간 ± 최대 2시간 (처음 한 번 무작위로 정해서 저장)"""
+    """이 PC의 자동 갱신 주기(시간): 24시간 ± 최대 2시간 (처음 한 번 무작위로 정해서 저장)"""
     off = get("auto_offset_min")
     if off is None:
         off = random.randint(-config.AUTO_JITTER_MIN, config.AUTO_JITTER_MIN)
