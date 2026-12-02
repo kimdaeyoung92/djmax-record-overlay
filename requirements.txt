@@ -1,0 +1,7 @@
+pillow
+numpy
+pytesseract
+requests
+beautifulsoup4
+lxml
+mss

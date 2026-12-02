@@ -1,0 +1,9 @@
+__pycache__/
+build/
+dist/
+*.spec
+cache/
+debug/
+settings.json
+my_icon.png
+preview*.png
