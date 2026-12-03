@@ -22,6 +22,7 @@ from paths import APP_DIR
 JOB_DIR = APP_DIR / "register"
 DONE_FILE = APP_DIR / "registered.json"          # 이미 제출한 기록 (다시 안 보여주려고)
 IMG_EXT = (".png", ".jpg", ".jpeg", ".webp", ".bmp")
+ROW_BG = "#16161e"                               # 목록 한 줄 배경 (버튼이 잘 보이게 조금 어둡게)
 BTN_COLOR = {"4B": "#22b383", "5B": "#3d9be9", "6B": "#f0962a", "8B": "#9b5cf0"}
 
 
@@ -52,6 +53,9 @@ class RegisterPanel:
         self.items: list[dict] = []          # 1등 갱신 후보
         self.jobs: dict[str, Path] = {}      # record_key -> job 파일
         self.done = load_done()
+        self.not_top: list[dict] = []        # 1등이 아닌 기록
+        self.fails: list[dict] = []          # 인식 못한 사진
+        self.view = "new"                    # 목록에 보여줄 것: new / not_top / fail
         self.proc = None                     # 열려 있는 등록 창 (하나만 씀)
         U = ui
         top = tk.Frame(parent, bg=U.CARD)
@@ -67,7 +71,17 @@ class RegisterPanel:
         tk.Checkbutton(parent, text="테스트 모드 (1등 아니어도 표시 · 사진 업로드와 제출은 막음)",
                        variable=self.test_var, bg=U.CARD, fg=U.SUB, selectcolor=U.CARD_HI,
                        activebackground=U.CARD, activeforeground=U.TEXT, font=U.font(8),
-                       anchor="w", command=self._render).pack(fill="x", pady=(6, 0))
+                       anchor="w", command=self._render, highlightthickness=0, bd=0
+                       ).pack(fill="x", pady=(6, 0))
+
+        # 목록 종류 고르기
+        tabs = tk.Frame(parent, bg=U.CARD)
+        tabs.pack(fill="x", pady=(6, 0))
+        self.tab_btns = {}
+        for key, label in (("new", "1등 갱신"), ("not_top", "1등 아님"), ("fail", "인식 못함")):
+            b = U.FlatButton(tabs, label, lambda k=key: self._set_view(k))
+            b.pack(side="left", padx=(0, 4))
+            self.tab_btns[key] = (b, label)
 
         # 목록 (스크롤)
         box = tk.Frame(parent, bg=U.CARD)
@@ -81,6 +95,7 @@ class RegisterPanel:
         self.canvas.pack(side="left", fill="both", expand=True)
         sb.pack(side="right", fill="y")
         self.canvas.bind_all("<MouseWheel>", self._wheel, add="+")
+        self._update_tabs()
         self._render()
         app.root.after(1000, self._watch_jobs)
 
@@ -134,7 +149,9 @@ class RegisterPanel:
                 "not_top": sum(1 for s in shots if s.ok and not s.problem and not s.is_new_top),
                 "fail": sum(1 for s in shots if not s.ok or s.problem),
             }
-            self.app.events.put(("reg_done", [s.to_dict() for s in best], stat))
+            not_top = [s.to_dict() for s in shots if s.ok and not s.problem and not s.is_new_top]
+            fails = [s.to_dict() for s in shots if not s.ok or s.problem]
+            self.app.events.put(("reg_done", [s.to_dict() for s in best], stat, not_top, fails))
         except Exception as e:
             self.app.events.put(("reg_error", str(e)))
 
@@ -147,6 +164,9 @@ class RegisterPanel:
             self.busy = False
             self.items = ev[1]
             st = ev[2]
+            self.not_top, self.fails = ev[3], ev[4]
+            self.view = "new"
+            self._update_tabs()
             head = "[테스트] 인식된 기록" if self.test_var.get() else "1등 갱신"
             self.status.config(text=f"{st['total']}장 중 {head} {len(self.items)}건\n"
                                     f"1등 아님 {st['not_top']} · 인식 못함 {st['fail']}")
@@ -156,10 +176,35 @@ class RegisterPanel:
             self.status.config(text=f"분석 실패: {ev[1][:60]}")
 
     # ------------------------------------------------------------ 목록
+    def _set_view(self, key):
+        self.view = key
+        self._update_tabs()
+        self._render()
+
+    def _update_tabs(self):
+        counts = {"new": len(self.items), "not_top": len(self.not_top), "fail": len(self.fails)}
+        for key, (b, label) in self.tab_btns.items():
+            b.config(text=f"{label} {counts[key]}")
+            b.set_primary(key == self.view)
+
     def _render(self):
         U = self.ui
         for w in self.list.winfo_children():
             w.destroy()
+        self.canvas.yview_moveto(0)
+        if self.view == "fail":
+            for it in self.fails:
+                self._fail_row(it)
+            if not self.fails:
+                tk.Label(self.list, text="인식 못한 사진이 없어요.", bg=U.CARD, fg=U.SUB,
+                         font=U.font(9)).pack(anchor="w", pady=6)
+            return
+        if self.view == "not_top":
+            for it in self.not_top:
+                self._info_row(it)
+            if not self.not_top:
+                tk.Label(self.list, text="없어요.", bg=U.CARD, fg=U.SUB, font=U.font(9)).pack(anchor="w", pady=6)
+            return
         if not self.items:
             tk.Label(self.list, text="레더/버서스 결과 화면 스크린샷만 인식해요.\n"
                                      "등록은 사이트 화면에서 직접 [다음]을 눌러 제출해요.",
@@ -171,36 +216,92 @@ class RegisterPanel:
     def _row(self, it):
         U = self.ui
         key = record_key(it)
-        fr = tk.Frame(self.list, bg=U.CARD_HI, padx=8, pady=6)
+        fr = tk.Frame(self.list, bg=ROW_BG, padx=8, pady=6)
         fr.pack(fill="x", pady=3)
         tk.Frame(fr, bg=BTN_COLOR.get(it["button"], U.SUB), width=4).pack(side="left", fill="y", padx=(0, 8))
-        body = tk.Frame(fr, bg=U.CARD_HI)
+        body = tk.Frame(fr, bg=ROW_BG)
         body.pack(side="left", fill="x", expand=True)
         title = it["title"] if len(it["title"]) <= 18 else it["title"][:18] + "..."
         judge = "HARD" if it["judge"] == "hard" else "MAX"
-        line1 = tk.Frame(body, bg=U.CARD_HI)
+        line1 = tk.Frame(body, bg=ROW_BG)
         line1.pack(anchor="w")
-        tk.Label(line1, text=f"{it['button']} SC{it['level']}", bg=U.CARD_HI,
+        tk.Label(line1, text=f"{it['button']} SC{it['level']}", bg=ROW_BG,
                  fg=BTN_COLOR.get(it["button"], U.TEXT), font=U.font(9, True)).pack(side="left")
-        tk.Label(line1, text=f"  {title}", bg=U.CARD_HI, fg=U.TEXT, font=U.font(9, True)).pack(side="left")
-        tk.Label(line1, text=f"  {judge}", bg=U.CARD_HI,
+        tk.Label(line1, text=f"  {title}", bg=ROW_BG, fg=U.TEXT, font=U.font(9, True)).pack(side="left")
+        tk.Label(line1, text=f"  {judge}", bg=ROW_BG,
                  fg="#ff6a3d" if judge == "HARD" else "#ffd24a", font=U.font(9, True)).pack(side="left")
         old = f"{it['top_rate']} ({int(it['top_score']):,})" if it["top_score"] else "기록 없음"
         if not it.get("is_new_top"):
             old += " (1등 아님)"
         mine = f"{(it['score'] // 100) / 100:.2f}% ({it['score']:,})"
         mc = " MC" if it["max_combo"] else ""
-        tk.Label(body, text=f"1등 {old}  →  내 {mine}{mc}", bg=U.CARD_HI, fg=U.SUB,
+        tk.Label(body, text=f"1등 {old}  →  내 {mine}{mc}", bg=ROW_BG, fg=U.SUB,
                  font=U.font(8)).pack(anchor="w")
         if not it["score_checked"]:
             tk.Label(body, text="⚠ 점수를 정확도로 검증 못 했어요. 등록 화면에서 확인해주세요.",
-                     bg=U.CARD_HI, fg=U.WARN, font=U.font(8)).pack(anchor="w")
+                     bg=ROW_BG, fg=U.WARN, font=U.font(8)).pack(anchor="w")
         test = bool(self.test_var.get())
         if key in self.done and not test:
-            tk.Label(fr, text="제출함 ✓", bg=U.CARD_HI, fg=U.OK, font=U.font(9, True)).pack(side="right")
+            tk.Label(fr, text="제출함 ✓", bg=ROW_BG, fg=U.OK, font=U.font(9, True)).pack(side="right")
         else:
             U.FlatButton(fr, "테스트" if test else "등록하기",
                          lambda i=it, t=test: self.open_register(i, t), primary=not test).pack(side="right")
+
+    @staticmethod
+    def _open_file(path):
+        try:
+            if os.name == "nt":
+                os.startfile(path)
+            else:
+                subprocess.Popen(["xdg-open", path])
+        except Exception:
+            pass
+
+    @staticmethod
+    def _show_in_folder(path):
+        try:
+            if os.name == "nt":
+                subprocess.Popen(["explorer", "/select,", os.path.normpath(path)])
+            else:
+                subprocess.Popen(["xdg-open", os.path.dirname(path)])
+        except Exception:
+            pass
+
+    def _fail_row(self, it):
+        """인식 못한 사진: 파일 이름 + 이유 + [보기] [폴더]"""
+        U = self.ui
+        fr = tk.Frame(self.list, bg=ROW_BG, padx=8, pady=6)
+        fr.pack(fill="x", pady=3)
+        U.FlatButton(fr, "폴더", lambda p=it["path"]: self._show_in_folder(p)).pack(side="right")
+        U.FlatButton(fr, "보기", lambda p=it["path"]: self._open_file(p)).pack(side="right", padx=(0, 4))
+        body = tk.Frame(fr, bg=ROW_BG)
+        body.pack(side="left", fill="x", expand=True)
+        name = os.path.basename(it["path"])
+        if len(name) > 30:
+            name = name[:14] + "…" + name[-14:]
+        tk.Label(body, text=name, bg=ROW_BG, fg=U.TEXT, font=U.font(9, True)).pack(anchor="w")
+        reason = it.get("problem") or "인식 못함"
+        if it.get("title_ocr") and reason in ("곡을 찾지 못함", "판정 모드를 읽지 못함", "점수를 읽지 못함"):
+            reason += f" (읽은 제목: {it['title_ocr'][:16]})"
+        tk.Label(body, text=reason, bg=ROW_BG, fg=U.WARN, font=U.font(8)).pack(anchor="w")
+
+    def _info_row(self, it):
+        """1등이 아닌 기록: 곡 + 내 기록 vs 1등"""
+        U = self.ui
+        fr = tk.Frame(self.list, bg=ROW_BG, padx=8, pady=6)
+        fr.pack(fill="x", pady=3)
+        tk.Frame(fr, bg=BTN_COLOR.get(it["button"], U.SUB), width=4).pack(side="left", fill="y", padx=(0, 8))
+        U.FlatButton(fr, "보기", lambda p=it["path"]: self._open_file(p)).pack(side="right")
+        body = tk.Frame(fr, bg=ROW_BG)
+        body.pack(side="left", fill="x", expand=True)
+        title = it["title"] if len(it["title"]) <= 18 else it["title"][:18] + "..."
+        judge = "HARD" if it["judge"] == "hard" else "MAX"
+        tk.Label(body, text=f"{it['button']} SC{it['level']}  {title}  {judge}", bg=ROW_BG,
+                 fg=U.TEXT, font=U.font(9, True)).pack(anchor="w")
+        top = f"{it['top_rate']} ({int(it['top_score']):,}) {it['top_player']}" if it["top_score"] else "-"
+        mine = f"{(it['score'] // 100) / 100:.2f}% ({it['score']:,})"
+        tk.Label(body, text=f"내 {mine}  ·  1등 {top}", bg=ROW_BG, fg=U.SUB,
+                 font=U.font(8)).pack(anchor="w")
 
     # ------------------------------------------------------------ 등록 창
     def open_register(self, it, test=False):
