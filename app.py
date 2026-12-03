@@ -41,7 +41,8 @@ from version import __version__  # noqa: E402
 from recognize import setup_tesseract  # noqa: E402
 from register_ui import RegisterPanel  # noqa: E402
 
-APP_NAME = "DJMAX 기록 오버레이"
+OVERLAY = bool(getattr(config, "OVERLAY_ENABLED", True))
+APP_NAME = "DJMAX 기록 오버레이" if OVERLAY else "DJMAX 기록 등록 도우미"
 
 # ---------------------------------------------------------------- 디자인
 BG = "#0f0f15"
@@ -158,7 +159,7 @@ class App:
             layer.on_change = self._obs_sync
             # 방송에만 보이기를 켜도 위치 조정 중에는 내 화면에 보여야 함
             layer.local = lambda: self.editing or not (settings.get("obs_enabled") and settings.get("obs_only"))
-        if settings.get("obs_enabled"):
+        if OVERLAY and settings.get("obs_enabled"):
             self._obs_start()
 
         self.hotkeys = winapi.HotkeyManager(
@@ -166,7 +167,8 @@ class App:
             on_error=lambda n: self.events.put(("log", f"단축키 {n} 등록 실패 (다른 프로그램이 사용 중일 수 있음)")))
         self._apply_hotkeys()
         self.game_present = False
-        self.root.after(300, self._watch_focus)
+        if OVERLAY:
+            self.root.after(300, self._watch_focus)
 
         threading.Thread(target=self._init_tesseract, daemon=True).start()
         threading.Thread(target=self._check_update, daemon=True).start()
@@ -174,7 +176,8 @@ class App:
         self.root.after(50, self._poll)
         self.refresh_data(force=False)            # 시작: 캐시가 오래됐을 때만 새로 받음
         self.root.after(config.AUTO_CHECK_MINUTES * 60 * 1000, self._auto_check)
-        self.root.after(500, self._watch_game)
+        if OVERLAY:
+            self.root.after(500, self._watch_game)
         self.log("준비 중…")
 
     # ============================================================ UI
@@ -191,7 +194,8 @@ class App:
         self.head_frame = head
         head.pack(fill="x", padx=20, pady=(16, 14))
         tk.Label(head, text=APP_NAME, bg=BG, fg=TEXT, font=font(17, True)).pack(anchor="w")
-        tk.Label(head, text="레더 · 버서스 곡의 HARD / MAX 판정 1위 기록 (hard-archive.com)",
+        tk.Label(head, text="레더 · 버서스 곡의 HARD / MAX 판정 1위 기록 (hard-archive.com)" if OVERLAY else
+                 "레더 · 버서스 결과 스크린샷에서 1등 갱신 기록을 찾아 hard-archive.com 등록 화면을 채워줘요",
                  bg=BG, fg=SUB, font=font(9)).pack(anchor="w", pady=(2, 0))
 
         # -- 상태
@@ -199,8 +203,15 @@ class App:
         cols.pack(fill="both")
         left = tk.Frame(cols, bg=BG, width=430)
         right = tk.Frame(cols, bg=BG, width=430)
-        left.pack(side="left", fill="y", anchor="n")
-        right.pack(side="left", fill="y", anchor="n")
+        hidden = tk.Frame(root, bg=BG)          # 오버레이를 꺼두면 관련 칸은 여기(화면에 안 붙임)에 만들어 둠
+        if OVERLAY:
+            left.pack(side="left", fill="y", anchor="n")
+            right.pack(side="left", fill="y", anchor="n")
+            ov_left = ov_right = None
+        else:
+            left.pack(fill="x")
+            right.pack(fill="both", expand=True)
+            ov_left = ov_right = hidden
 
         b = card(left, "상태")
         self.st_data = self._status_row(b, "랭킹 데이터")
@@ -209,10 +220,10 @@ class App:
         self.btn_refresh.pack(side="right")
         self.st_ocr = self._status_row(b, "글자 인식 (Tesseract)")
         FlatButton(self.st_ocr["row"], "경로 지정", self._pick_tesseract).pack(side="right")
-        self.st_game = self._status_row(b, "게임 창")
+        self.st_game = self._status_row(b if OVERLAY else tk.Frame(hidden, bg=CARD), "게임 창")
 
         # -- 표시
-        b = card(left, "표시")
+        b = card(ov_left or left, "표시")
         r = row(b)
         tk.Label(r, text="카드 밑 기록 표시 시간", bg=CARD, fg=TEXT, font=font(10)).pack(side="left")
         step = tk.Frame(r, bg=CARD)
@@ -244,7 +255,7 @@ class App:
         self.btn_edit.pack(side="right", padx=(0, 6))
 
         # -- 단축키
-        b = card(left, "단축키  ·  버튼을 누른 뒤 원하는 키를 누르세요 (Esc 취소)")
+        b = card(ov_left or left, "단축키  ·  버튼을 누른 뒤 원하는 키를 누르세요 (Esc 취소)")
         self.hk_buttons = {}
         for key, label in (("hotkey_show", "곡 스캔"),
                            ("hotkey_panel", "기록 닫기 · 오른쪽 패널 켜기/끄기")):
@@ -262,7 +273,7 @@ class App:
         self._update_hk_help()
 
         # -- 내 아이디
-        b = card(left, "내 기록 표시  ·  내 아이디 기록엔 이름 뒤에 아이콘")
+        b = card(ov_left or left, "내 기록 표시  ·  내 아이디 기록엔 이름 뒤에 아이콘")
         r = row(b)
         self.icon_preview = tk.Label(r, bg=CARD)
         self.icon_preview.pack(side="left", padx=(0, 8))
@@ -278,7 +289,7 @@ class App:
         self._update_icon_preview()
 
         # -- OBS 방송
-        b = card(right, "OBS 방송  ·  기록 박스를 방송 화면에도 보이게")
+        b = card(ov_right or right, "OBS 방송  ·  기록 박스를 방송 화면에도 보이게")
         r = row(b)
         tk.Label(r, text="OBS 브라우저 소스", bg=CARD, fg=TEXT, font=font(10)).pack(side="left")
         Switch(r, settings.get("obs_enabled"), self._set_obs_enabled).pack(side="right")
@@ -300,6 +311,9 @@ class App:
         b = card(right, "기록 등록 도우미  ·  hard-archive 1등 갱신 기록 등록", grow=True)
         import sys as _sys
         self.register = RegisterPanel(self, b, _sys.modules[__name__])
+        if not OVERLAY:                         # 등록 도우미만 쓰는 화면: 목록을 넓고 길게
+            k = max(1.0, float(root.tk.call("tk", "scaling")) / 1.3333)
+            self.register.canvas.config(width=int(820 * k), height=int(340 * k))
 
         # -- 로그
         self.log_label = tk.Label(root, text="", bg=BG, fg=SUB, font=font(9), anchor="w",
@@ -454,6 +468,8 @@ class App:
             f"※ 단축키는 게임 화면이 앞에 있을 때만 동작해요"))
 
     def _apply_hotkeys(self):
+        if not OVERLAY:                # 오버레이를 꺼두면 단축키를 잡지 않음 (Insert/Delete 원래대로)
+            return
         self.hotkeys.set_keys({"show": settings.get("hotkey_show"),
                                "panel": settings.get("hotkey_panel")})
 

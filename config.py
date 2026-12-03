@@ -22,3 +22,7 @@ MATCH_THRESHOLD = 0.6
 
 # 단축키 누를 때마다 캡처 화면과 인식 결과를 debug 폴더에 저장
 SAVE_DEBUG = True
+
+# 게임 화면 위 오버레이(곡 스캔 단축키, 기록 박스·패널, OBS 브라우저 소스) 사용 여부.
+# False면 설정 창에 기록 등록 도우미만 보이고 단축키도 잡지 않음. 코드는 그대로 있으니 True로 바꾸면 다시 켜짐.
+OVERLAY_ENABLED = False

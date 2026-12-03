@@ -1,5 +1,7 @@
 # DJMAX 기록 오버레이 (DJMAX Record Overlay)
 
+> **v1.2.0**: 지금 버전은 **기록 등록 도우미**만 켜져 있습니다. 게임 화면 오버레이(단축키 스캔, 기록 박스·패널, OBS 브라우저 소스)는 잠시 꺼두었습니다 (`config.py`의 `OVERLAY_ENABLED`). 아래 오버레이 관련 설명은 지금 버전에는 해당하지 않습니다.
+
 DJMAX RESPECT V의 **레더 / 버서스 곡 선택 화면**에서 단축키(기본 **Insert**)를 누르면, 5곡 아래에
 [hard-archive.com](https://hard-archive.com)의 **HARD / MAX 판정 1위 기록**을 띄워주는 프로그램입니다.
 정확도, 점수, MAX COMBO·PERFECT PLAY, 플레이어가 표시됩니다.
