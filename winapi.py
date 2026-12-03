@@ -277,6 +277,20 @@ if IS_WIN:
                 elif msg.message in (WM_APP_APPLY, WM_APP_SUSPEND):
                     self._apply()
 
+    class _SHFILEOPSTRUCTW(ctypes.Structure):
+        _fields_ = [("hwnd", wt.HWND), ("wFunc", ctypes.c_uint), ("pFrom", ctypes.c_wchar_p),
+                    ("pTo", ctypes.c_wchar_p), ("fFlags", ctypes.c_ushort), ("fAnyOperationsAborted", wt.BOOL),
+                    ("hNameMappings", ctypes.c_void_p), ("lpszProgressTitle", ctypes.c_wchar_p)]
+
+    def send_to_trash(paths) -> bool:
+        """파일을 휴지통으로 (나중에 되살릴 수 있음)"""
+        FO_DELETE, FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_SILENT, FOF_NOERRORUI = 3, 0x40, 0x10, 0x4, 0x400
+        op = _SHFILEOPSTRUCTW()
+        op.wFunc = FO_DELETE
+        op.pFrom = "\0".join(os.path.abspath(p) for p in paths) + "\0\0"
+        op.fFlags = FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI
+        return ctypes.windll.shell32.SHFileOperationW(ctypes.byref(op)) == 0
+
     def foreground_exe() -> str:
         """지금 맨 앞(포커스)에 있는 창의 실행 파일 이름"""
         hwnd = user32.GetForegroundWindow()
@@ -322,6 +336,16 @@ else:
 
     def foreground_exe():
         return None
+
+    def send_to_trash(paths) -> bool:
+        """(테스트용) 프로그램 폴더의 trash 로 옮김"""
+        import shutil
+        from paths import APP_DIR
+        d = APP_DIR / "trash"
+        d.mkdir(exist_ok=True)
+        for p in paths:
+            shutil.move(p, d / os.path.basename(p))
+        return True
 
     class HotkeyManager:
         def __init__(self, on_event, on_error):

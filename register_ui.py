@@ -192,6 +192,15 @@ class RegisterPanel:
         for w in self.list.winfo_children():
             w.destroy()
         self.canvas.yview_moveto(0)
+        if self.view in ("fail", "not_top"):
+            lst = self.fails if self.view == "fail" else self.not_top
+            if lst:
+                bar = tk.Frame(self.list, bg=U.CARD)
+                bar.pack(fill="x", pady=(0, 2))
+                tk.Label(bar, text="필요 없는 사진은 휴지통으로 보낼 수 있어요 (되살리기 가능)",
+                         bg=U.CARD, fg=U.SUB, font=U.font(8)).pack(side="left")
+                U.FlatButton(bar, f"전체 삭제 ({len(lst)})",
+                             lambda: self._delete([it["path"] for it in lst])).pack(side="right")
         if self.view == "fail":
             for it in self.fails:
                 self._fail_row(it)
@@ -267,12 +276,38 @@ class RegisterPanel:
         except Exception:
             pass
 
+    def _delete(self, paths):
+        """사진을 휴지통으로 (확인 받고)"""
+        from tkinter import messagebox
+        import winapi
+        paths = [p for p in paths if os.path.exists(p)]
+        if not paths:
+            return
+        msg = (f"이 사진을 휴지통으로 옮길까요?\n{os.path.basename(paths[0])}" if len(paths) == 1
+               else f"사진 {len(paths)}장을 휴지통으로 옮길까요?\n(휴지통에서 되살릴 수 있어요)")
+        if not messagebox.askyesno("사진 삭제", msg, parent=self.app.root):
+            return
+        try:
+            ok = winapi.send_to_trash(paths)
+        except Exception:
+            ok = False
+        if not ok:
+            self.app.log("사진을 휴지통으로 옮기지 못했어요.")
+            return
+        gone = set(paths)
+        self.fails = [it for it in self.fails if it["path"] not in gone]
+        self.not_top = [it for it in self.not_top if it["path"] not in gone]
+        self.app.log(f"사진 {len(paths)}장을 휴지통으로 옮겼어요.")
+        self._update_tabs()
+        self._render()
+
     def _fail_row(self, it):
         """인식 못한 사진: 파일 이름 + 이유 + [보기] [폴더]"""
         U = self.ui
         fr = tk.Frame(self.list, bg=ROW_BG, padx=8, pady=6)
         fr.pack(fill="x", pady=3)
-        U.FlatButton(fr, "폴더", lambda p=it["path"]: self._show_in_folder(p)).pack(side="right")
+        U.FlatButton(fr, "삭제", lambda p=it["path"]: self._delete([p])).pack(side="right")
+        U.FlatButton(fr, "폴더", lambda p=it["path"]: self._show_in_folder(p)).pack(side="right", padx=(0, 4))
         U.FlatButton(fr, "보기", lambda p=it["path"]: self._open_file(p)).pack(side="right", padx=(0, 4))
         body = tk.Frame(fr, bg=ROW_BG)
         body.pack(side="left", fill="x", expand=True)
@@ -291,7 +326,8 @@ class RegisterPanel:
         fr = tk.Frame(self.list, bg=ROW_BG, padx=8, pady=6)
         fr.pack(fill="x", pady=3)
         tk.Frame(fr, bg=BTN_COLOR.get(it["button"], U.SUB), width=4).pack(side="left", fill="y", padx=(0, 8))
-        U.FlatButton(fr, "보기", lambda p=it["path"]: self._open_file(p)).pack(side="right")
+        U.FlatButton(fr, "삭제", lambda p=it["path"]: self._delete([p])).pack(side="right")
+        U.FlatButton(fr, "보기", lambda p=it["path"]: self._open_file(p)).pack(side="right", padx=(0, 4))
         body = tk.Frame(fr, bg=ROW_BG)
         body.pack(side="left", fill="x", expand=True)
         title = it["title"] if len(it["title"]) <= 18 else it["title"][:18] + "..."
