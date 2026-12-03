@@ -15,7 +15,7 @@ import config
 
 BASE_URL = "https://hard-archive.com/button/{button}?judge={judge}"
 from paths import CACHE_DIR, ALIAS_FILE
-CACHE_FILE = CACHE_DIR / "records_v2.json"
+CACHE_FILE = CACHE_DIR / "records_v3.json"
 JUDGES = ("hard", "max")
 
 
@@ -34,7 +34,10 @@ def _parse(html: str) -> list[dict]:
         sm = re.match(r"([\d,]+)", score_txt)
         badge_img = tds[6].find("img")
         badge = (badge_img.get("title") or badge_img.get("alt") or "") if badge_img else ""
+        link = tds[1].find("a", href=True)
+        sid = re.search(r"/song/([0-9a-f-]{36})", link["href"]) if link else None
         rows.append({
+            "song_id": sid.group(1) if sid else "",       # 기록 등록할 때 곡 선택에 씀
             "pack": tds[0].get_text(strip=True),
             "title": tds[1].get_text(strip=True),
             "difficulty": m.group(1) if m else diff,
@@ -59,6 +62,7 @@ def fetch_all() -> dict:
             for row in _parse(r.text):
                 key = (row["title"], row["difficulty"], row["level"])
                 e = merged.setdefault(key, {
+                    "song_id": row["song_id"],
                     "pack": row["pack"], "title": row["title"],
                     "difficulty": row["difficulty"], "level": row["level"],
                 })

@@ -17,4 +17,6 @@ for c in cards:
 assert [c.title for c in cards] == [f"Song Title {i}" for i in range(1, 6)], "제목 인식 실패"
 assert [c.button for c in cards] == ["4B", "6B", "4B", "6B", "4B"], "버튼 인식 실패"
 assert all(c.difficulty == "SC" and c.level == 8 for c in cards), "난이도/레벨 인식 실패"
+from rec_reader import RecordScanner  # noqa: E402
+RecordScanner()                         # 기록 등록 도우미 숫자 모델 불러오기
 print("OK")

@@ -4,6 +4,17 @@
 """
 from __future__ import annotations
 
+import sys
+
+# 등록 창 / 빌드 확인용으로 실행된 경우 (설정 창은 안 띄움)
+if __name__ == "__main__" and len(sys.argv) >= 3 and sys.argv[1] in ("--register", "--selftest"):
+    import register_window
+    if sys.argv[1] == "--register":
+        register_window.main(sys.argv[2])
+    else:
+        register_window.selftest(sys.argv[2])
+    sys.exit(0)
+
 import os
 import queue
 import webbrowser
@@ -27,6 +38,7 @@ from overlay import Layer           # noqa: E402
 from paths import EXAMPLE_FILE, ICON_FILE, LICENSE_DIR, USER_ICON_FILE  # noqa: E402
 from version import __version__  # noqa: E402
 from recognize import setup_tesseract  # noqa: E402
+from register_ui import RegisterPanel  # noqa: E402
 
 APP_NAME = "DJMAX 기록 오버레이"
 
@@ -256,11 +268,10 @@ class App:
         ent.bind("<KeyRelease>", lambda e: self._on_id_change())
         self._update_icon_preview()
 
-        # -- 최근 인식
-        b = card(right, "최근 인식한 곡")
-        self.recent = tk.Frame(b, bg=CARD)
-        self.recent.pack(fill="x")
-        self._render_recent()
+        # -- 기록 등록 도우미 (최근 인식 칸 자리)
+        b = card(right, "기록 등록 도우미  ·  hard-archive 1등 갱신 기록 등록")
+        import sys as _sys
+        self.register = RegisterPanel(self, b, _sys.modules[__name__])
 
         # -- 로그
         self.log_label = tk.Label(root, text="", bg=BG, fg=SUB, font=font(9), anchor="w",
@@ -303,31 +314,6 @@ class App:
     def _set_status(self, st, color, text):
         st["dot"].config(fg=color)
         st["val"].config(text=text)
-
-    def _render_recent(self):
-        for w in self.recent.winfo_children():
-            w.destroy()
-        if not self.results:
-            hk = settings.get("hotkey_show")
-            tk.Label(self.recent, text=f"아직 없어요. 게임에서 곡 선택 화면이 뜨면 {hk}를 누르세요.",
-                     bg=CARD, fg=SUB, font=font(9)).pack(anchor="w")
-            return
-        for r in self.results:
-            line = tk.Frame(self.recent, bg=CARD)
-            line.pack(fill="x", pady=1)
-            c = r["card"]
-            tk.Label(line, text=f"{c['button']} SC{r['level']}", bg=CARD, fg=SUB,
-                     font=font(9, True), width=8, anchor="w").pack(side="left")
-            title = r["title"] or "?"
-            if len(title) > 22:
-                title = title[:21] + "…"
-            tk.Label(line, text=title, bg=CARD, fg=TEXT if not r["note"] else SUB,
-                     font=font(9), anchor="w").pack(side="left")
-            for name, color, key in reversed(render.JUDGES):
-                rec = r[key]
-                tk.Label(line, text=rec["rate"], bg=CARD, fg=render.rate_color(rec),
-                         font=font(9, True), width=7, anchor="e").pack(side="right")
-                tk.Label(line, text=name[0], bg=CARD, fg=color, font=font(9, True)).pack(side="right")
 
     def log(self, msg):
         stamp = time.strftime("%H:%M:%S")
@@ -480,7 +466,6 @@ class App:
         settings.set(self.capturing, name)
         self.log(f"단축키 변경: {name}")
         self._end_capture()
-        self._render_recent()
 
     # ============================================================ 데이터
     def _update_refresh_button(self):
@@ -600,7 +585,6 @@ class App:
                         self.log("곡 선택 화면이 아닌 것 같아요. 이전 기록을 그대로 둘게요.")
                         continue
                     self.rect, self.results = ev[1], ev[2]
-                    self._render_recent()
                     self._show_cards_timed()
                 elif kind == "data":
                     self._on_data(ev[1], ev[2])
@@ -611,6 +595,8 @@ class App:
                     self._on_game(ev[1])
                 elif kind == "update":
                     self._show_update(ev[1], ev[2])
+                elif kind.startswith("reg_"):
+                    self.register.on_event(ev)
                 elif kind == "log":
                     self.log(ev[1])
         except queue.Empty:

@@ -65,10 +65,15 @@ def main():
 
     sep = os.pathsep
     data = [("icon.ico", "."), ("example.png", "."), ("my_icon_default.png", "."),
-            ("aliases.json", "."), ("licenses", "licenses"), (str(tess), "tesseract")]
+            ("aliases.json", "."), ("licenses", "licenses"), ("models", "models"),
+            (str(tess), "tesseract")]
     cmd = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--onefile", "--windowed",
            "--name", NAME, "--icon", "icon.ico",
-           "--hidden-import", "PIL.ImageTk", "--hidden-import", "PIL._tkinter_finder"]
+           "--hidden-import", "PIL.ImageTk", "--hidden-import", "PIL._tkinter_finder",
+           # 기록 등록 창 (pywebview + WebView2)
+           "--hidden-import", "webview.platforms.edgechromium",
+           "--hidden-import", "webview.platforms.winforms",
+           "--collect-data", "webview", "--collect-all", "clr_loader", "--collect-all", "pythonnet"]
     for s, d in data:
         cmd += ["--add-data", f"{s}{sep}{d}"]
     cmd.append("app.py")

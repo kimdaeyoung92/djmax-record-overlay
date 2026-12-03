@@ -50,6 +50,15 @@ jobs:
       - name: Build exe
         run: python build.py
 
+      - name: Exe self test (등록 창 모듈 포함 확인)
+        shell: pwsh
+        run: |
+          $out = "$env:RUNNER_TEMP\selftest.txt"
+          Start-Process -FilePath "dist\DJMAX-Record-Overlay.exe" -ArgumentList "--selftest", $out -Wait
+          $r = Get-Content $out
+          Write-Host "selftest: $r"
+          if ($r -ne "ok") { exit 1 }
+
       - uses: actions/upload-artifact@v4
         with:
           name: DJMAX-Record-Overlay
