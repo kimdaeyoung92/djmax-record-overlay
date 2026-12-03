@@ -115,6 +115,8 @@ if IS_WIN:
             except Exception:
                 pass
 
+    _SELF_EXE = os.path.basename(sys.executable).lower() if getattr(sys, "frozen", False) else ""
+
     def _exe_name(hwnd) -> str:
         pid = wt.DWORD()
         user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
@@ -127,7 +129,12 @@ if IS_WIN:
             buf = ctypes.create_unicode_buffer(520)
             size = wt.DWORD(520)
             if kernel32.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(size)):
-                return os.path.basename(buf.value).lower()
+                name = os.path.basename(buf.value).lower()
+                # 이 프로그램의 다른 창(기록 등록 창, 두 번 켠 설정 창)도 exe 이름에 djmax가 들어가서
+                # 게임으로 잘못 잡히던 문제 → 같은 exe 이름이거나 overlay가 들어가면 자기 자신으로 취급
+                if name == _SELF_EXE or "overlay" in name:
+                    return "<self>"
+                return name
             return ""
         finally:
             kernel32.CloseHandle(h)
@@ -157,16 +164,20 @@ if IS_WIN:
             return True
 
         user32.EnumWindows(enum, 0)
-        best = None
-        for hwnd, title in (by_exe or by_title):
-            rc = wt.RECT()
-            user32.GetClientRect(hwnd, ctypes.byref(rc))
-            pt = wt.POINT(0, 0)
-            user32.ClientToScreen(hwnd, ctypes.byref(pt))
-            w, h = rc.right - rc.left, rc.bottom - rc.top
-            if w > 640 and h > 360 and (best is None or w * h > best[2] * best[3]):
-                best = (pt.x, pt.y, w, h, title)
-        return best
+        def biggest(cands):
+            best = None
+            for hwnd, title in cands:
+                rc = wt.RECT()
+                user32.GetClientRect(hwnd, ctypes.byref(rc))
+                pt = wt.POINT(0, 0)
+                user32.ClientToScreen(hwnd, ctypes.byref(pt))
+                w, h = rc.right - rc.left, rc.bottom - rc.top
+                if w > 640 and h > 360 and (best is None or w * h > best[2] * best[3]):
+                    best = (pt.x, pt.y, w, h, title)
+            return best
+
+        # exe 이름으로 찾고, 쓸 만한 창이 없으면 창 제목으로 (exe 이름을 못 읽는 PC 대비)
+        return biggest(by_exe) or biggest(by_title)
 
     def screen_size():
         return user32.GetSystemMetrics(0), user32.GetSystemMetrics(1)
