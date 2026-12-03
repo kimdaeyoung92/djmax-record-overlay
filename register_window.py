@@ -66,6 +66,10 @@ FILL_JS = r"""
     // 제출 성공 감지: 사이트가 POST 응답 201을 받으면 기록 페이지로 이동함
     const origFetch = window.fetch.bind(window);
     window.fetch = async function (url, opt) {
+      if (job.test && opt && opt.method === 'POST') {             // 테스트 모드: 서버로 보내는 요청 전부 막음
+        banner('테스트 모드라서 제출·업로드를 막았어요. 이 창은 닫아도 돼요.', '#f0962a');
+        throw new Error('test mode');
+      }
       const resp = await origFetch(url, opt);
       try {
         const u = typeof url === 'string' ? url : url.url;
@@ -89,6 +93,16 @@ FILL_JS = r"""
     setVal('#score', String(job.score), 'input');               // 사이트가 달성 판정을 계산
     const mc = document.getElementById('max-combo');
     if (mc && !mc.disabled) mc.checked = !!job.max_combo;
+
+    // 테스트 모드: 업로드하지 않고 [다음] 버튼도 막음
+    if (job.test) {
+      const act = document.getElementById('action');
+      if (act) { act.disabled = true; act.textContent = '테스트 모드 — 제출 불가'; }
+      setVal('#screenshot', '', 'input');
+      await api.filled();
+      banner('[테스트 모드] 자동 채우기만 확인하는 화면이에요. 사진 업로드와 제출은 막혀 있어요.', '#f0962a');
+      return;
+    }
 
     // 스크린샷: 이미 올린 게 있으면 그 링크, 없으면 사이트에 업로드
     let url = job.uploaded_url;
@@ -129,6 +143,8 @@ class Api:
         return {k: v for k, v in self.job.items() if k != "path"}
 
     def image(self):
+        if self.job.get("test"):
+            raise RuntimeError("테스트 모드에서는 업로드하지 않음")
         """스크린샷 → base64 (png/jpg는 그대로, 다른 형식이나 16MB 넘는 건 jpg로)"""
         p = Path(self.job["path"])
         raw = p.read_bytes()
@@ -151,6 +167,8 @@ class Api:
             self._save()
 
     def submitted(self, record_url=""):
+        if self.job.get("test"):
+            return
         self.job["status"] = "submitted"
         self.job["record_url"] = record_url
         self._save()

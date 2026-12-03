@@ -224,11 +224,14 @@ class RecordScanner:
         return s
 
 
-def best_per_pattern(shots: list[Shot]) -> list[Shot]:
-    """같은 곡·버튼·판정 사진이 여러 장이면 점수가 제일 높은 것만"""
+def best_per_pattern(shots: list[Shot], only_new: bool = True) -> list[Shot]:
+    """같은 곡·버튼·판정 사진이 여러 장이면 점수가 제일 높은 것만.
+    only_new=False (테스트 모드): 1등이 아니어도 인식된 기록은 전부"""
     best: dict[tuple, Shot] = {}
     for s in shots:
-        if not s.is_new_top:
+        if only_new and not s.is_new_top:
+            continue
+        if not only_new and (s.problem or s.score is None):
             continue
         k = (s.song_id, s.button, s.level, s.judge)
         if k not in best or (s.score or 0) > (best[k].score or 0):

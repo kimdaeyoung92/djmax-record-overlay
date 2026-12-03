@@ -61,6 +61,13 @@ class RegisterPanel:
                                bg=U.CARD, fg=U.SUB, font=U.font(9), justify="left", anchor="w")
         self.status.pack(side="left", fill="x")
 
+        # 테스트 모드: 1등이 아니어도 목록에 보여주고, 등록 창에서 업로드·제출을 막음
+        self.test_var = tk.BooleanVar(value=False)
+        tk.Checkbutton(parent, text="테스트 모드 (1등 아니어도 표시 · 사진 업로드와 제출은 막음)",
+                       variable=self.test_var, bg=U.CARD, fg=U.SUB, selectcolor=U.CARD_HI,
+                       activebackground=U.CARD, activeforeground=U.TEXT, font=U.font(8),
+                       anchor="w", command=self._render).pack(fill="x", pady=(6, 0))
+
         # 목록 (스크롤)
         box = tk.Frame(parent, bg=U.CARD)
         box.pack(fill="both", expand=True, pady=(8, 0))
@@ -107,9 +114,9 @@ class RegisterPanel:
             return
         self.busy = True
         self.status.config(text=f"분석 준비 중… (0/{len(files)})")
-        threading.Thread(target=self._scan, args=(files,), daemon=True).start()
+        threading.Thread(target=self._scan, args=(files, bool(self.test_var.get())), daemon=True).start()
 
-    def _scan(self, files):
+    def _scan(self, files, test=False):
         from rec_reader import RecordScanner, best_per_pattern
         try:
             if self.scanner is None:
@@ -119,7 +126,7 @@ class RegisterPanel:
                 shots.append(self.scanner.scan(f, self.app.data))
                 if i % 3 == 0 or i == n:
                     self.app.events.put(("reg_progress", i, n))
-            best = best_per_pattern(shots)
+            best = best_per_pattern(shots, only_new=not test)
             stat = {
                 "total": n,
                 "new": len(best),
@@ -139,7 +146,8 @@ class RegisterPanel:
             self.busy = False
             self.items = ev[1]
             st = ev[2]
-            self.status.config(text=f"{st['total']}장 중 1등 갱신 {st['new']}건\n"
+            head = "[테스트] 인식된 기록" if self.test_var.get() else "1등 갱신"
+            self.status.config(text=f"{st['total']}장 중 {head} {len(self.items)}건\n"
                                     f"1등 아님 {st['not_top']} · 인식 못함 {st['fail']}")
             self._render()
         elif kind == "reg_error":
@@ -177,6 +185,8 @@ class RegisterPanel:
         tk.Label(line1, text=f"  {judge}", bg=U.CARD_HI,
                  fg="#ff6a3d" if judge == "HARD" else "#ffd24a", font=U.font(9, True)).pack(side="left")
         old = f"{it['top_rate']} ({int(it['top_score']):,})" if it["top_score"] else "기록 없음"
+        if not it.get("is_new_top"):
+            old += " (1등 아님)"
         mine = f"{(it['score'] // 100) / 100:.2f}% ({it['score']:,})"
         mc = " MC" if it["max_combo"] else ""
         tk.Label(body, text=f"1등 {old}  →  내 {mine}{mc}", bg=U.CARD_HI, fg=U.SUB,
@@ -184,16 +194,18 @@ class RegisterPanel:
         if not it["score_checked"]:
             tk.Label(body, text="⚠ 점수를 정확도로 검증 못 했어요. 등록 화면에서 확인해주세요.",
                      bg=U.CARD_HI, fg=U.WARN, font=U.font(8)).pack(anchor="w")
-        if key in self.done:
+        test = bool(self.test_var.get())
+        if key in self.done and not test:
             tk.Label(fr, text="제출함 ✓", bg=U.CARD_HI, fg=U.OK, font=U.font(9, True)).pack(side="right")
         else:
-            U.FlatButton(fr, "등록하기", lambda i=it: self.open_register(i), primary=True).pack(side="right")
+            U.FlatButton(fr, "테스트" if test else "등록하기",
+                         lambda i=it, t=test: self.open_register(i, t), primary=not test).pack(side="right")
 
     # ------------------------------------------------------------ 등록 창
-    def open_register(self, it):
+    def open_register(self, it, test=False):
         JOB_DIR.mkdir(parents=True, exist_ok=True)
         key = record_key(it)
-        name = hashlib.md5(key.encode()).hexdigest()[:12] + ".json"
+        name = ("test_" if test else "") + hashlib.md5(key.encode()).hexdigest()[:12] + ".json"
         job = JOB_DIR / name
         old = {}
         if job.exists():
@@ -206,10 +218,12 @@ class RegisterPanel:
             "key": key, "path": it["path"], "song_id": it["song_id"], "title": it["title"],
             "button": it["button"], "lv": f"SC{it['level']}", "judge": it["judge"],
             "score": it["score"], "max_combo": it["max_combo"], "date": date, "time": tm,
-            "uploaded_url": old.get("uploaded_url", ""), "status": "open",
+            "uploaded_url": "" if test else old.get("uploaded_url", ""), "status": "open",
+            "test": test,
         }
         job.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
-        self.jobs[key] = job
+        if not test:
+            self.jobs[key] = job
         if getattr(sys, "frozen", False):
             cmd = [sys.executable, "--register", str(job)]
         else:
@@ -229,7 +243,7 @@ class RegisterPanel:
                 d = json.loads(job.read_text(encoding="utf-8"))
             except Exception:
                 continue
-            if d.get("status") == "submitted":
+            if d.get("status") == "submitted" and not d.get("test"):
                 self.done[key] = {"time": time.strftime("%Y-%m-%d %H:%M"), "url": d.get("record_url", "")}
                 self.jobs.pop(key)
                 changed = True
