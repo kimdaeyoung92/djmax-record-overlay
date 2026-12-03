@@ -109,6 +109,9 @@ def shot_datetime(path: str) -> datetime.datetime:
 
 
 # ---------------------------------------------------------------- 결과
+PERFECT_SCORE = 1_000_000          # 정확도 100% = 퍼펙트 플레이
+
+
 @dataclass
 class Shot:
     path: str
@@ -219,8 +222,10 @@ class RecordScanner:
             s.problem = "곡을 찾지 못함"
         if not s.judge and not s.problem:
             s.problem = "판정 모드를 읽지 못함"
+        # 1등보다 높으면 갱신. 퍼펙트(1,000,000)는 더 올릴 수 없으니 1등도 퍼펙트면 같은 점수여도 등록 대상
         s.is_new_top = (not s.problem and s.score is not None
-                        and (s.top_score is None or s.score > s.top_score))
+                        and (s.top_score is None or s.score > s.top_score
+                             or s.score == s.top_score == PERFECT_SCORE))
         return s
 
 

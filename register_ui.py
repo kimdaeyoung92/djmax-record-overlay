@@ -92,7 +92,7 @@ class RegisterPanel:
         except Exception:
             k = 1.0
         self.canvas = tk.Canvas(box, bg=U.CARD, highlightthickness=0,
-                                height=int(200 * k), width=int(500 * k))
+                                height=int(200 * k), width=int(540 * k))
         sb = tk.Scrollbar(box, orient="vertical", command=self.canvas.yview)
         self.list = tk.Frame(self.canvas, bg=U.CARD)
         self.list.bind("<Configure>", lambda e: self.canvas.configure(scrollregion=self.canvas.bbox("all")))
@@ -255,8 +255,12 @@ class RegisterPanel:
                  fg="#ff6a3d" if judge == "HARD" else "#ffd24a", font=U.font(11, True)).pack(side="left")
 
         new_top = bool(it.get("is_new_top"))
+        if new_top and it.get("top_score") and int(it["top_score"]) == it["score"]:
+            tk.Label(line1, text="  퍼펙트 공동 1등", bg=ROW_BG, fg="#c9a7ff",
+                     font=U.font(10, True)).pack(side="left")
         if it.get("top_score"):
-            old = f"{it['top_rate']}({int(it['top_score']):,})"
+            ts = int(it["top_score"])
+            old = f"{(ts // 100) / 100:.2f}%({ts:,})"
             old_by = f"by {it.get('top_player') or '-'}"
         else:
             old, old_by = "기록 없음", ""
@@ -264,12 +268,14 @@ class RegisterPanel:
         g = tk.Frame(body, bg=ROW_BG)
         g.pack(anchor="w", pady=(4, 0))
         tk.Label(g, text=old, bg=ROW_BG, fg=U.SUB, font=U.font(12)).grid(row=0, column=0, sticky="w")
-        tk.Label(g, text="  →  " if new_top else "  |  ", bg=ROW_BG,
+        tk.Label(g, text=" → " if new_top else " | ", bg=ROW_BG,
                  fg=U.ACCENT if new_top else U.SUB, font=U.font(12, True)).grid(row=0, column=1)
         mf = tk.Frame(g, bg=ROW_BG)
         mf.grid(row=0, column=2, sticky="w")
         tk.Label(mf, text=mine, bg=ROW_BG, fg=U.TEXT, font=U.font(12, True)).pack(side="left")
-        if it.get("max_combo"):
+        if it["score"] >= 1_000_000:
+            tk.Label(mf, text=" PP", bg=ROW_BG, fg="#c9a7ff", font=U.font(11, True)).pack(side="left")
+        elif it.get("max_combo"):
             tk.Label(mf, text=" MC", bg=ROW_BG, fg="#5ec8ff", font=U.font(11, True)).pack(side="left")
         tk.Label(g, text=old_by, bg=ROW_BG, fg=U.SUB, font=U.font(10)).grid(row=1, column=0, sticky="w")
         tk.Label(g, text="by 나", bg=ROW_BG, fg=U.SUB, font=U.font(10)).grid(row=1, column=2, sticky="w")
