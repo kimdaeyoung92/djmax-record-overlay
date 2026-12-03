@@ -101,12 +101,13 @@ class Switch(tk.Canvas):
         self.command(self.value)
 
 
-def card(parent, title):
+def card(parent, title, grow=False):
+    """grow=True 면 남는 세로 공간을 끝까지 채움 (오른쪽 등록 도우미 칸)"""
     outer = tk.Frame(parent, bg=CARD, width=400)
-    outer.pack(fill="x", padx=16, pady=(0, 12))
+    outer.pack(fill="both" if grow else "x", expand=grow, padx=16, pady=(0, 12))
     tk.Label(outer, text=title, bg=CARD, fg=SUB, font=font(9, True)).pack(anchor="w", padx=16, pady=(12, 4))
     body = tk.Frame(outer, bg=CARD)
-    body.pack(fill="x", padx=16, pady=(0, 12))
+    body.pack(fill="both" if grow else "x", expand=grow, padx=16, pady=(0, 12))
     return body
 
 
@@ -202,26 +203,8 @@ class App:
         FlatButton(self.st_ocr["row"], "경로 지정", self._pick_tesseract).pack(side="right")
         self.st_game = self._status_row(b, "게임 창")
 
-        # -- 단축키
-        b = card(left, "단축키  ·  버튼을 누른 뒤 원하는 키를 누르세요 (Esc 취소)")
-        self.hk_buttons = {}
-        for key, label in (("hotkey_show", "곡 스캔"),
-                           ("hotkey_panel", "기록 닫기 · 오른쪽 패널 켜기/끄기")):
-            r = row(b)
-            tk.Label(r, text=label, bg=CARD, fg=TEXT, font=font(10)).pack(side="left")
-            btn = FlatButton(r, settings.get(key), lambda k=key: self._start_capture(k), width=12)
-            btn.pack(side="right")
-            self.hk_buttons[key] = btn
-        self.hk_msg = tk.Label(b, text="", bg=CARD, fg=WARN, font=font(9), anchor="w", justify="left",
-                               wraplength=360)
-        self.hk_msg.pack(fill="x")
-        self.hk_help = tk.Label(b, text="", bg=CARD_HI, fg="#c8c8d4", font=font(9), anchor="w",
-                                justify="left", padx=10, pady=8)
-        self.hk_help.pack(fill="x", pady=(4, 0))
-        self._update_hk_help()
-
         # -- 표시
-        b = card(right, "표시")
+        b = card(left, "표시")
         r = row(b)
         tk.Label(r, text="카드 밑 기록 표시 시간", bg=CARD, fg=TEXT, font=font(10)).pack(side="left")
         step = tk.Frame(r, bg=CARD)
@@ -252,6 +235,24 @@ class App:
         self.btn_edit = FlatButton(r, "조정하기", self._toggle_edit, width=8)
         self.btn_edit.pack(side="right", padx=(0, 6))
 
+        # -- 단축키
+        b = card(left, "단축키  ·  버튼을 누른 뒤 원하는 키를 누르세요 (Esc 취소)")
+        self.hk_buttons = {}
+        for key, label in (("hotkey_show", "곡 스캔"),
+                           ("hotkey_panel", "기록 닫기 · 오른쪽 패널 켜기/끄기")):
+            r = row(b)
+            tk.Label(r, text=label, bg=CARD, fg=TEXT, font=font(10)).pack(side="left")
+            btn = FlatButton(r, settings.get(key), lambda k=key: self._start_capture(k), width=12)
+            btn.pack(side="right")
+            self.hk_buttons[key] = btn
+        self.hk_msg = tk.Label(b, text="", bg=CARD, fg=WARN, font=font(9), anchor="w", justify="left",
+                               wraplength=360)
+        self.hk_msg.pack(fill="x")
+        self.hk_help = tk.Label(b, text="", bg=CARD_HI, fg="#c8c8d4", font=font(9), anchor="w",
+                                justify="left", padx=10, pady=8)
+        self.hk_help.pack(fill="x", pady=(4, 0))
+        self._update_hk_help()
+
         # -- 내 아이디
         b = card(left, "내 기록 표시  ·  내 아이디 기록엔 이름 뒤에 아이콘")
         r = row(b)
@@ -268,8 +269,8 @@ class App:
         ent.bind("<KeyRelease>", lambda e: self._on_id_change())
         self._update_icon_preview()
 
-        # -- 기록 등록 도우미 (최근 인식 칸 자리)
-        b = card(right, "기록 등록 도우미  ·  hard-archive 1등 갱신 기록 등록")
+        # -- 기록 등록 도우미 (오른쪽 한 줄 전체)
+        b = card(right, "기록 등록 도우미  ·  hard-archive 1등 갱신 기록 등록", grow=True)
         import sys as _sys
         self.register = RegisterPanel(self, b, _sys.modules[__name__])
 

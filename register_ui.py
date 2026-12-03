@@ -63,14 +63,14 @@ class RegisterPanel:
         U.FlatButton(top, "폴더 고르기", self.pick_folder).pack(side="right")
         U.FlatButton(top, "사진 고르기", self.pick_files, primary=True).pack(side="right", padx=(0, 6))
         self.status = tk.Label(top, text="스크린샷을 고르면 1등을 갱신한\n기록만 골라서 보여줘요.",
-                               bg=U.CARD, fg=U.SUB, font=U.font(9), justify="left", anchor="w")
+                               bg=U.CARD, fg=U.SUB, font=U.font(10), justify="left", anchor="w")
         self.status.pack(side="left", fill="x")
 
         # 테스트 모드: 1등이 아니어도 목록에 보여주고, 등록 창에서 업로드·제출을 막음
         self.test_var = tk.BooleanVar(value=False)
         tk.Checkbutton(parent, text="테스트 모드 (1등 아니어도 표시 · 사진 업로드와 제출은 막음)",
                        variable=self.test_var, bg=U.CARD, fg=U.SUB, selectcolor=U.CARD_HI,
-                       activebackground=U.CARD, activeforeground=U.TEXT, font=U.font(8),
+                       activebackground=U.CARD, activeforeground=U.TEXT, font=U.font(9),
                        anchor="w", command=self._render, highlightthickness=0, bd=0
                        ).pack(fill="x", pady=(6, 0))
 
@@ -92,7 +92,7 @@ class RegisterPanel:
         except Exception:
             k = 1.0
         self.canvas = tk.Canvas(box, bg=U.CARD, highlightthickness=0,
-                                height=int(300 * k), width=int(440 * k))
+                                height=int(200 * k), width=int(500 * k))
         sb = tk.Scrollbar(box, orient="vertical", command=self.canvas.yview)
         self.list = tk.Frame(self.canvas, bg=U.CARD)
         self.list.bind("<Configure>", lambda e: self.canvas.configure(scrollregion=self.canvas.bbox("all")))
@@ -208,24 +208,24 @@ class RegisterPanel:
                 U.FlatButton(bar, f"전체 삭제 ({len(lst)})",
                              lambda: self._delete([it["path"] for it in lst])).pack(side="right")
                 tk.Label(bar, text="삭제하면 휴지통으로 가요 (되살리기 가능)",
-                         bg=U.CARD, fg=U.SUB, font=U.font(8)).pack(side="left")
+                         bg=U.CARD, fg=U.SUB, font=U.font(9)).pack(side="left")
         if self.view == "fail":
             for it in self.fails:
                 self._fail_row(it)
             if not self.fails:
                 tk.Label(self.list, text="인식 못한 사진이 없어요.", bg=U.CARD, fg=U.SUB,
-                         font=U.font(9)).pack(anchor="w", pady=6)
+                         font=U.font(10)).pack(anchor="w", pady=6)
             return
         if self.view == "not_top":
             for it in self.not_top:
                 self._info_row(it)
             if not self.not_top:
-                tk.Label(self.list, text="없어요.", bg=U.CARD, fg=U.SUB, font=U.font(9)).pack(anchor="w", pady=6)
+                tk.Label(self.list, text="없어요.", bg=U.CARD, fg=U.SUB, font=U.font(10)).pack(anchor="w", pady=6)
             return
         if not self.items:
             tk.Label(self.list, text="레더/버서스 결과 화면 스크린샷만 인식해요.\n"
                                      "등록은 사이트 화면에서 직접 [다음]을 눌러 제출해요.",
-                     bg=U.CARD, fg=U.SUB, font=U.font(9), justify="left").pack(anchor="w", pady=6)
+                     bg=U.CARD, fg=U.SUB, font=U.font(10), justify="left").pack(anchor="w", pady=6)
             return
         for it in self.items:
             self._row(it)
@@ -239,31 +239,31 @@ class RegisterPanel:
         # 버튼을 먼저 오른쪽에 붙여서, 글자가 길어도 버튼은 절대 안 가려지게
         test = bool(self.test_var.get())
         if key in self.done and not test:
-            tk.Label(fr, text="제출함 ✓", bg=ROW_BG, fg=U.OK, font=U.font(9, True)).pack(side="right")
+            tk.Label(fr, text="제출함 ✓", bg=ROW_BG, fg=U.OK, font=U.font(11, True)).pack(side="right")
         else:
             U.FlatButton(fr, "테스트" if test else "등록하기",
                          lambda i=it, t=test: self.open_register(i, t), primary=not test).pack(side="right")
         body = tk.Frame(fr, bg=ROW_BG)
         body.pack(side="left", fill="x", expand=True)
-        title = it["title"] if len(it["title"]) <= 14 else it["title"][:14] + "…"
+        title = it["title"] if len(it["title"]) <= 20 else it["title"][:20] + "…"
         judge = "HARD" if it["judge"] == "hard" else "MAX"
         line1 = tk.Frame(body, bg=ROW_BG)
         line1.pack(anchor="w")
         tk.Label(line1, text=f"{it['button']} SC{it['level']}", bg=ROW_BG,
-                 fg=BTN_COLOR.get(it["button"], U.TEXT), font=U.font(9, True)).pack(side="left")
-        tk.Label(line1, text=f"  {title}", bg=ROW_BG, fg=U.TEXT, font=U.font(9, True)).pack(side="left")
+                 fg=BTN_COLOR.get(it["button"], U.TEXT), font=U.font(11, True)).pack(side="left")
+        tk.Label(line1, text=f"  {title}", bg=ROW_BG, fg=U.TEXT, font=U.font(11, True)).pack(side="left")
         tk.Label(line1, text=f"  {judge}", bg=ROW_BG,
-                 fg="#ff6a3d" if judge == "HARD" else "#ffd24a", font=U.font(9, True)).pack(side="left")
+                 fg="#ff6a3d" if judge == "HARD" else "#ffd24a", font=U.font(11, True)).pack(side="left")
         old = f"{it['top_rate']} ({int(it['top_score']):,})" if it["top_score"] else "기록 없음"
         if not it.get("is_new_top"):
             old += " (1등 아님)"
         mine = f"{(it['score'] // 100) / 100:.2f}% ({it['score']:,})"
         mc = " MC" if it["max_combo"] else ""
-        tk.Label(body, text=f"내   {mine}{mc}", bg=ROW_BG, fg=U.TEXT, font=U.font(8)).pack(anchor="w")
-        tk.Label(body, text=f"1등 {old}", bg=ROW_BG, fg=U.SUB, font=U.font(8)).pack(anchor="w")
+        tk.Label(body, text=f"내   {mine}{mc}", bg=ROW_BG, fg=U.TEXT, font=U.font(12, True)).pack(anchor="w")
+        tk.Label(body, text=f"1등 {old}", bg=ROW_BG, fg=U.SUB, font=U.font(11)).pack(anchor="w")
         if not it["score_checked"]:
             tk.Label(body, text="⚠ 점수 검증 못 함 — 등록 화면에서 확인",
-                     bg=ROW_BG, fg=U.WARN, font=U.font(8)).pack(anchor="w")
+                     bg=ROW_BG, fg=U.WARN, font=U.font(10)).pack(anchor="w")
 
     @staticmethod
     def _open_file(path):
@@ -321,13 +321,13 @@ class RegisterPanel:
         body = tk.Frame(fr, bg=ROW_BG)
         body.pack(side="left", fill="x", expand=True)
         name = os.path.basename(it["path"])
-        if len(name) > 26:
-            name = name[:12] + "…" + name[-12:]
-        tk.Label(body, text=name, bg=ROW_BG, fg=U.TEXT, font=U.font(9, True)).pack(anchor="w")
+        if len(name) > 36:
+            name = name[:17] + "…" + name[-17:]
+        tk.Label(body, text=name, bg=ROW_BG, fg=U.TEXT, font=U.font(10, True)).pack(anchor="w")
         reason = it.get("problem") or "인식 못함"
         if it.get("title_ocr") and reason in ("곡을 찾지 못함", "판정 모드를 읽지 못함", "점수를 읽지 못함"):
             reason += f" (읽은 제목: {it['title_ocr'][:16]})"
-        tk.Label(body, text=reason, bg=ROW_BG, fg=U.WARN, font=U.font(8)).pack(anchor="w")
+        tk.Label(body, text=reason, bg=ROW_BG, fg=U.WARN, font=U.font(10)).pack(anchor="w")
 
     def _info_row(self, it):
         """1등이 아닌 기록: 곡 + 내 기록 vs 1등"""
@@ -339,14 +339,14 @@ class RegisterPanel:
         U.FlatButton(fr, "보기", lambda p=it["path"]: self._open_file(p)).pack(side="right", padx=(0, 4))
         body = tk.Frame(fr, bg=ROW_BG)
         body.pack(side="left", fill="x", expand=True)
-        title = it["title"] if len(it["title"]) <= 14 else it["title"][:14] + "…"
+        title = it["title"] if len(it["title"]) <= 20 else it["title"][:20] + "…"
         judge = "HARD" if it["judge"] == "hard" else "MAX"
         tk.Label(body, text=f"{it['button']} SC{it['level']}  {title}  {judge}", bg=ROW_BG,
-                 fg=U.TEXT, font=U.font(9, True)).pack(anchor="w")
+                 fg=U.TEXT, font=U.font(11, True)).pack(anchor="w")
         top = f"{it['top_rate']} ({int(it['top_score']):,}) {it['top_player']}" if it["top_score"] else "-"
         mine = f"{(it['score'] // 100) / 100:.2f}% ({it['score']:,})"
-        tk.Label(body, text=f"내   {mine}", bg=ROW_BG, fg=U.TEXT, font=U.font(8)).pack(anchor="w")
-        tk.Label(body, text=f"1등 {top}", bg=ROW_BG, fg=U.SUB, font=U.font(8)).pack(anchor="w")
+        tk.Label(body, text=f"내   {mine}", bg=ROW_BG, fg=U.TEXT, font=U.font(12, True)).pack(anchor="w")
+        tk.Label(body, text=f"1등 {top}", bg=ROW_BG, fg=U.SUB, font=U.font(11)).pack(anchor="w")
 
     # ------------------------------------------------------------ 등록 창
     def open_register(self, it, test=False):
