@@ -219,7 +219,7 @@ def overlay_ops(results, align="right", scale=1.0, dx=0.0, dy=0.0, edit=False, m
 PANEL_SCALE_MIN, PANEL_SCALE_MAX = 0.5, 2.5
 
 
-def panel_ops(results, hotkey="Home", show_key="Insert", edit=False, scale=1.0, my_id=""):
+def panel_ops(results, hotkey="Delete", show_key="Insert", edit=False, scale=1.0, my_id=""):
     """패널 안쪽 좌표 (0,0 기준, 배율 적용). (ops, w, h) 반환"""
     if edit:
         results = demo_results()          # 조정 모드는 항상 예시 데이터

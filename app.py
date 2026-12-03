@@ -144,6 +144,8 @@ class App:
             on_event=lambda a: self.events.put(("hotkey", a)),
             on_error=lambda n: self.events.put(("log", f"단축키 {n} 등록 실패 (다른 프로그램이 사용 중일 수 있음)")))
         self._apply_hotkeys()
+        self.game_present = False
+        self.root.after(300, self._watch_focus)
 
         threading.Thread(target=self._init_tesseract, daemon=True).start()
         threading.Thread(target=self._check_update, daemon=True).start()
@@ -191,8 +193,8 @@ class App:
         # -- 단축키
         b = card(left, "단축키  ·  버튼을 누른 뒤 원하는 키를 누르세요 (Esc 취소)")
         self.hk_buttons = {}
-        for key, label in (("hotkey_show", "곡 인식 · 기록 표시"),
-                           ("hotkey_panel", "오른쪽 패널 켜기 / 끄기")):
+        for key, label in (("hotkey_show", "곡 스캔"),
+                           ("hotkey_panel", "기록 닫기 · 오른쪽 패널 켜기/끄기")):
             r = row(b)
             tk.Label(r, text=label, bg=CARD, fg=TEXT, font=font(10)).pack(side="left")
             btn = FlatButton(r, settings.get(key), lambda k=key: self._start_capture(k), width=12)
@@ -201,6 +203,10 @@ class App:
         self.hk_msg = tk.Label(b, text="", bg=CARD, fg=WARN, font=font(9), anchor="w", justify="left",
                                wraplength=360)
         self.hk_msg.pack(fill="x")
+        self.hk_help = tk.Label(b, text="", bg=CARD_HI, fg="#c8c8d4", font=font(9), anchor="w",
+                                justify="left", padx=10, pady=8)
+        self.hk_help.pack(fill="x", pady=(4, 0))
+        self._update_hk_help()
 
         # -- 표시
         b = card(right, "표시")
@@ -334,6 +340,8 @@ class App:
         if d:
             settings.set("show_seconds", v)
         self.sec_label.config(text=f"{v}초")
+        if hasattr(self, "hk_help"):
+            self._update_hk_help()
 
     # -- 내 아이디 / 아이콘
     def _on_id_change(self):
@@ -421,6 +429,16 @@ class App:
         ok, msg = setup_tesseract(settings.get("tesseract_cmd"))
         self.events.put(("ocr", ok, msg))
 
+    def _update_hk_help(self):
+        a, b = settings.get("hotkey_show"), settings.get("hotkey_panel")
+        sec = settings.get("show_seconds")
+        self.hk_help.config(text=(
+            f"① {a}  곡 5개가 뜬 화면에서 누르면 스캔해서 곡 밑에 기록 표시\n"
+            f"② {b}  기록 바로 닫기 ({sec}초가 지나면 자동으로 닫혀요)\n"
+            f"③ 닫히면 오른쪽에 기록 패널이 떠요  →  {b}로 켜기/끄기\n"
+            f"※ 기록이 떠 있을 때 {a}를 또 눌러도 다시 스캔하지 않아요\n"
+            f"※ 단축키는 게임 화면이 앞에 있을 때만 동작해요"))
+
     def _apply_hotkeys(self):
         self.hotkeys.set_keys({"show": settings.get("hotkey_show"),
                                "panel": settings.get("hotkey_panel")})
@@ -443,6 +461,7 @@ class App:
         self.hk_buttons[key].config(text=settings.get(key))
         self.hk_buttons[key].set_primary(False)
         self._apply_hotkeys()
+        self._update_hk_help()
 
     def _on_capture_key(self, event):
         if event.keysym == "Escape":
@@ -539,7 +558,21 @@ class App:
         threading.Thread(target=work, daemon=True).start()
         self.root.after(3000, self._watch_game)
 
+    def _watch_focus(self):
+        """게임이 맨 앞에 있을 때만 단축키를 잡음 → 다른 프로그램에서는 Insert/Delete가 원래대로 동작.
+        게임 창을 못 찾는 경우엔 항상 켜둠."""
+        if not self.capturing:
+            fg = winapi.foreground_exe()
+            if fg is None:                     # Windows가 아님 (테스트)
+                active = True
+            else:
+                key = config.GAME_WINDOW_KEYWORD.lower()
+                active = (key in fg) or not self.game_present
+            self.hotkeys.set_enabled(active)
+        self.root.after(250, self._watch_focus)
+
     def _on_game(self, g):
+        self.game_present = bool(g)
         if g:
             x, y, w, h, title = g
             ratio_ok = abs(w / h - 16 / 9) < 0.02
@@ -562,6 +595,10 @@ class App:
                     elif ev[1] == "panel":
                         self._on_panel_key()
                 elif kind == "result":
+                    if not any(not r["note"] for r in ev[2]) and self.results:
+                        # 한 곡도 못 찾음 = 곡 선택 화면이 아닐 가능성. 이전 기록은 그대로 둠
+                        self.log("곡 선택 화면이 아닌 것 같아요. 이전 기록을 그대로 둘게요.")
+                        continue
                     self.rect, self.results = ev[1], ev[2]
                     self._render_recent()
                     self._show_cards_timed()
@@ -582,8 +619,9 @@ class App:
 
     # ============================================================ 인식 / 오버레이
     def _on_show_key(self):
+        """스캔 키: 곡 인식만 함. 기록이 떠 있을 때는 무시 (실수로 두 번 눌러 엉뚱한 화면을 찍지 않게)"""
         if self.cards.visible:
-            self._hide_cards()
+            self.log(f"이미 기록이 떠 있어요. 닫으려면 {settings.get('hotkey_panel')}를 누르세요.")
             return
         if self.busy:
             return
@@ -594,9 +632,12 @@ class App:
         threading.Thread(target=self._work, daemon=True).start()
 
     def _on_panel_key(self):
-        if self.panel.visible:
+        """닫기/패널 키: 기록이 떠 있으면 바로 닫기(→ 오른쪽 패널), 그 뒤로는 패널 켜기/끄기"""
+        if self.cards.visible:
+            self._hide_cards()
+        elif self.panel.visible:
             self.panel.hide()
-        elif not self.cards.visible:
+        else:
             self._show_panel()
 
     def _work(self):

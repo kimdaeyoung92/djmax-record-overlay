@@ -9,7 +9,7 @@ from paths import DEFAULT_ICON_FILE, SETTINGS_FILE, USER_ICON_FILE, migrate_old_
 
 DEFAULTS = {
     "hotkey_show": "Insert",    # 인식해서 카드 밑 박스 띄우기
-    "hotkey_panel": "Home",     # 오른쪽 패널 켜기/끄기
+    "hotkey_panel": "Delete",   # 기록 바로 닫기 + 오른쪽 패널 켜기/끄기
     "show_seconds": 12,         # 카드 밑 박스 표시 시간(초)
     "auto_panel": True,         # 박스가 사라진 뒤 오른쪽 패널 자동 표시
     "tesseract_cmd": "",        # 비워두면 자동으로 찾음
@@ -17,6 +17,7 @@ DEFAULTS = {
     "my_icon": False,           # True면 직접 고른 아이콘(my_icon.png), False면 기본 사자 아이콘
     "card_align": "right",      # 카드 밑 박스 정렬: "left" / "center" / "right" (render.card_box 참고)
     "align_v2": False,          # 정렬 이름 바꾼 뒤 옛 설정을 옮겼는지
+    "keys_v3": False,           # 닫기/패널 키 기본값을 Delete로 바꾼 뒤 옛 설정을 옮겼는지
     "card_offset": [0, 0],      # 카드 밑 박스 5개 전체 이동량 [x, y] (1920x1080 기준)
     "card_scale": 1.0,          # 카드 밑 박스 크기 배율
     "panel_pos": None,          # 오른쪽 패널 왼쪽 위 위치 [x, y] (1920x1080 기준). None=오른쪽 가운데
@@ -45,9 +46,14 @@ def load():
                 if saved.get("card_align", "left") == "left":
                     _data["card_align"] = "right"
                 _data["align_v2"] = True
-            # 이전 기본값(F8/F9) 그대로면 새 기본값(Insert/Home)으로 바꿈
+            # 예전 기본 패널 키(Home)는 새 기본값(Delete)으로
+            if not saved.get("keys_v3"):
+                if saved.get("hotkey_panel") in ("Home", "F9", None):
+                    _data["hotkey_panel"] = "Delete"
+                _data["keys_v3"] = True
+            # 이전 기본값(F8/F9) 그대로면 새 기본값(Insert/Delete)으로 바꿈
             if saved.get("hotkey_show") == "F8" and saved.get("hotkey_panel") == "F9":
-                _data["hotkey_show"], _data["hotkey_panel"] = "Insert", "Home"
+                _data["hotkey_show"], _data["hotkey_panel"] = "Insert", "Delete"
     except Exception:
         pass
     return _data

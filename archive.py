@@ -113,15 +113,32 @@ def _aliases() -> dict:
     return {}
 
 
+def _lev_ratio(a: str, b: str) -> float:
+    """글자 하나가 틀린 경우에 강한 유사도 (1 - 편집거리 / 긴 쪽 길이)"""
+    if not a or not b:
+        return 0.0
+    prev = list(range(len(b) + 1))
+    for i, ca in enumerate(a, 1):
+        cur = [i]
+        for j, cb in enumerate(b, 1):
+            cur.append(min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (ca != cb)))
+        prev = cur
+    return 1 - prev[-1] / max(len(a), len(b))
+
+
+def _sim(a: str, b: str) -> float:
+    return max(SequenceMatcher(None, a, b).ratio(), _lev_ratio(a, b))
+
+
 def _title_score(ocr: str, site: str) -> float:
     truncated = ocr.rstrip().endswith(("...", "…"))
     o = _norm(ocr.rstrip(". …"))
     s = _norm(site)
     if not o or not s:
         return 0.0
-    full = SequenceMatcher(None, o, s).ratio()
+    full = _sim(o, s)
     if truncated:  # 잘린 제목: 사이트 제목 앞부분과 비교
-        pre = SequenceMatcher(None, o, s[: len(o)]).ratio()
+        pre = _sim(o, s[: len(o)])
         return max(full, pre)
     return full
 
@@ -134,9 +151,12 @@ def match(card, data: dict):
     if not rows or not card.title:
         return None
     alias = _aliases().get(_norm(card.title.rstrip(". …")))
-    best, best_score = None, 0.0
+    best, best_score, best_title = None, 0.0, 0.0
     for r in rows:
-        sc = 1.0 if alias and r["title"] == alias else _title_score(card.title, r["title"])
+        ts = 1.0 if alias and r["title"] == alias else _title_score(card.title, r["title"])
+        if ts < config.MATCH_THRESHOLD:
+            continue                      # 제목이 충분히 비슷한 곡만 후보 (가산점만으로 엉뚱한 곡이 잡히지 않게)
+        sc = ts
         if getattr(card, "pack", "") and r.get("pack"):   # 같은 제목 구분용 팩(앨범) 가산점
             sc += 0.1 * SequenceMatcher(None, _norm(card.pack), _norm(r["pack"])).ratio()
         if card.level and r["level"] == card.level:
@@ -144,8 +164,8 @@ def match(card, data: dict):
         elif card.level:
             sc -= 0.15
         if sc > best_score:
-            best, best_score = r, sc
-    return best if best_score >= config.MATCH_THRESHOLD else None
+            best, best_score, best_title = r, sc, ts
+    return best
 
 
 def record(entry: dict | None, judge: str) -> dict:

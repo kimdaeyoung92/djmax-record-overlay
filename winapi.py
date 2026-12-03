@@ -212,11 +212,15 @@ if IS_WIN:
         user32.ShowWindow(hwnd, SW_HIDE)
 
     class HotkeyManager:
-        """전역 단축키. on_event(action) / on_error(이름)는 다른 스레드에서 불림."""
+        """전역 단축키. on_event(action) / on_error(이름)는 다른 스레드에서 불림.
+        enabled=False 이면 등록을 풀어서 다른 프로그램에서 그 키가 원래대로 동작함."""
 
         def __init__(self, on_event, on_error):
             self.on_event, self.on_error = on_event, on_error
             self.keys: dict[str, str] = {}
+            self.enabled = True
+            self.suspended = False
+            self._reported = set()
             self.tid = None
             self._ready = threading.Event()
             threading.Thread(target=self._run, daemon=True).start()
@@ -224,12 +228,20 @@ if IS_WIN:
 
         def set_keys(self, mapping: dict):
             self.keys = dict(mapping)
+            self._reported.clear()
             self._post(WM_APP_APPLY)
 
+        def set_enabled(self, on: bool):
+            if on != self.enabled:
+                self.enabled = on
+                self._post(WM_APP_APPLY)
+
         def suspend(self):
-            self._post(WM_APP_SUSPEND)
+            self.suspended = True
+            self._post(WM_APP_APPLY)
 
         def resume(self):
+            self.suspended = False
             self._post(WM_APP_APPLY)
 
         def _post(self, msg):
@@ -239,15 +251,18 @@ if IS_WIN:
         def _unregister(self):
             for i in range(1, 10):
                 user32.UnregisterHotKey(None, i)
+            self._ids = {}
 
         def _apply(self):
             self._unregister()
-            self._ids = {}
+            if not self.enabled or self.suspended:
+                return
             for i, (action, name) in enumerate(self.keys.items(), 1):
                 parsed = parse_hotkey(name)
                 if parsed and user32.RegisterHotKey(None, i, parsed[0] | MOD_NOREPEAT, parsed[1]):
                     self._ids[i] = action
-                else:
+                elif name not in self._reported:
+                    self._reported.add(name)
                     self.on_error(name)
 
         def _run(self):
@@ -259,11 +274,13 @@ if IS_WIN:
             while user32.GetMessageW(ctypes.byref(msg), None, 0, 0) != 0:
                 if msg.message == WM_HOTKEY and msg.wParam in self._ids:
                     self.on_event(self._ids[msg.wParam])
-                elif msg.message == WM_APP_APPLY:
+                elif msg.message in (WM_APP_APPLY, WM_APP_SUSPEND):
                     self._apply()
-                elif msg.message == WM_APP_SUSPEND:
-                    self._unregister()
-                    self._ids = {}
+
+    def foreground_exe() -> str:
+        """지금 맨 앞(포커스)에 있는 창의 실행 파일 이름"""
+        hwnd = user32.GetForegroundWindow()
+        return _exe_name(hwnd) if hwnd else ""
 
 # ---------------------------------------------------------------- 대체 구현 (Windows 아님)
 else:
@@ -303,9 +320,16 @@ else:
     def hide_window(hwnd):
         pass
 
+    def foreground_exe():
+        return None
+
     class HotkeyManager:
         def __init__(self, on_event, on_error):
             self.keys = {}
+            self.enabled = True
+
+        def set_enabled(self, on):
+            self.enabled = on
 
         def set_keys(self, mapping):
             self.keys = dict(mapping)
