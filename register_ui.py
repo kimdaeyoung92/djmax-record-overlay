@@ -248,11 +248,11 @@ class RegisterPanel:
         judge = "HARD" if it["judge"] == "hard" else "MAX"
         line1 = tk.Frame(body, bg=ROW_BG)
         line1.pack(anchor="w")
+        tk.Label(line1, text=f"{judge}  ", bg=ROW_BG,
+                 fg="#ff6a3d" if judge == "HARD" else "#ffd24a", font=U.font(11, True)).pack(side="left")
         tk.Label(line1, text=f"{it['button']} SC{it['level']}", bg=ROW_BG,
                  fg=BTN_COLOR.get(it["button"], U.TEXT), font=U.font(11, True)).pack(side="left")
         tk.Label(line1, text=f"  {title}", bg=ROW_BG, fg=U.TEXT, font=U.font(11, True)).pack(side="left")
-        tk.Label(line1, text=f"  {judge}", bg=ROW_BG,
-                 fg="#ff6a3d" if judge == "HARD" else "#ffd24a", font=U.font(11, True)).pack(side="left")
 
         new_top = bool(it.get("is_new_top"))
         if new_top and it.get("top_score") and int(it["top_score"]) == it["score"]:
