@@ -230,21 +230,20 @@ class RegisterPanel:
         for it in self.items:
             self._row(it)
 
-    def _row(self, it):
+    def _record_row(self, it, buttons):
+        """기록 한 칸: 1줄 = 키 난이도 곡 판정, 2~3줄 = 1등 점수 →/| 내 점수 + by 이름"""
         U = self.ui
-        key = record_key(it)
-        fr = tk.Frame(self.list, bg=ROW_BG, padx=8, pady=6)
+        fr = tk.Frame(self.list, bg=ROW_BG, padx=10, pady=8)
         fr.pack(fill="x", pady=3)
-        tk.Frame(fr, bg=BTN_COLOR.get(it["button"], U.SUB), width=4).pack(side="left", fill="y", padx=(0, 8))
-        # 버튼을 먼저 오른쪽에 붙여서, 글자가 길어도 버튼은 절대 안 가려지게
-        test = bool(self.test_var.get())
-        if key in self.done and not test:
-            tk.Label(fr, text="제출함 ✓", bg=ROW_BG, fg=U.OK, font=U.font(11, True)).pack(side="right")
-        else:
-            U.FlatButton(fr, "테스트" if test else "등록하기",
-                         lambda i=it, t=test: self.open_register(i, t), primary=not test).pack(side="right")
+        tk.Frame(fr, bg=BTN_COLOR.get(it["button"], U.SUB), width=4).pack(side="left", fill="y", padx=(0, 10))
+        # 버튼 먼저 오른쪽에 붙여서 글자가 길어도 버튼은 항상 보이게
+        btns = tk.Frame(fr, bg=ROW_BG)
+        btns.pack(side="right")
+        for w in reversed(buttons(btns)):
+            w.pack(side="right", padx=(4, 0))
         body = tk.Frame(fr, bg=ROW_BG)
         body.pack(side="left", fill="x", expand=True)
+
         title = it["title"] if len(it["title"]) <= 20 else it["title"][:20] + "…"
         judge = "HARD" if it["judge"] == "hard" else "MAX"
         line1 = tk.Frame(body, bg=ROW_BG)
@@ -254,16 +253,45 @@ class RegisterPanel:
         tk.Label(line1, text=f"  {title}", bg=ROW_BG, fg=U.TEXT, font=U.font(11, True)).pack(side="left")
         tk.Label(line1, text=f"  {judge}", bg=ROW_BG,
                  fg="#ff6a3d" if judge == "HARD" else "#ffd24a", font=U.font(11, True)).pack(side="left")
-        old = f"{it['top_rate']} ({int(it['top_score']):,})" if it["top_score"] else "기록 없음"
-        if not it.get("is_new_top"):
-            old += " (1등 아님)"
-        mine = f"{(it['score'] // 100) / 100:.2f}% ({it['score']:,})"
-        mc = " MC" if it["max_combo"] else ""
-        tk.Label(body, text=f"내   {mine}{mc}", bg=ROW_BG, fg=U.TEXT, font=U.font(12, True)).pack(anchor="w")
-        tk.Label(body, text=f"1등 {old}", bg=ROW_BG, fg=U.SUB, font=U.font(11)).pack(anchor="w")
-        if not it["score_checked"]:
+
+        new_top = bool(it.get("is_new_top"))
+        if it.get("top_score"):
+            old = f"{it['top_rate']}({int(it['top_score']):,})"
+            old_by = f"by {it.get('top_player') or '-'}"
+        else:
+            old, old_by = "기록 없음", ""
+        mine = f"{(it['score'] // 100) / 100:.2f}%({it['score']:,})"
+        g = tk.Frame(body, bg=ROW_BG)
+        g.pack(anchor="w", pady=(4, 0))
+        tk.Label(g, text=old, bg=ROW_BG, fg=U.SUB, font=U.font(12)).grid(row=0, column=0, sticky="w")
+        tk.Label(g, text="  →  " if new_top else "  |  ", bg=ROW_BG,
+                 fg=U.ACCENT if new_top else U.SUB, font=U.font(12, True)).grid(row=0, column=1)
+        mf = tk.Frame(g, bg=ROW_BG)
+        mf.grid(row=0, column=2, sticky="w")
+        tk.Label(mf, text=mine, bg=ROW_BG, fg=U.TEXT, font=U.font(12, True)).pack(side="left")
+        if it.get("max_combo"):
+            tk.Label(mf, text=" MC", bg=ROW_BG, fg="#5ec8ff", font=U.font(11, True)).pack(side="left")
+        tk.Label(g, text=old_by, bg=ROW_BG, fg=U.SUB, font=U.font(10)).grid(row=1, column=0, sticky="w")
+        tk.Label(g, text="by 나", bg=ROW_BG, fg=U.SUB, font=U.font(10)).grid(row=1, column=2, sticky="w")
+        if not it.get("score_checked", True):
             tk.Label(body, text="⚠ 점수 검증 못 함 — 등록 화면에서 확인",
-                     bg=ROW_BG, fg=U.WARN, font=U.font(10)).pack(anchor="w")
+                     bg=ROW_BG, fg=U.WARN, font=U.font(10)).pack(anchor="w", pady=(2, 0))
+
+    def _row(self, it):
+        """1등 갱신 기록: [보기] [등록하기]"""
+        U = self.ui
+        key = record_key(it)
+        test = bool(self.test_var.get())
+
+        def buttons(parent):
+            out = [U.FlatButton(parent, "보기", lambda p=it["path"]: self._open_file(p))]
+            if key in self.done and not test:
+                out.append(tk.Label(parent, text="제출함 ✓", bg=ROW_BG, fg=U.OK, font=U.font(11, True)))
+            else:
+                out.append(U.FlatButton(parent, "테스트" if test else "등록하기",
+                                        lambda i=it, t=test: self.open_register(i, t), primary=not test))
+            return out
+        self._record_row(it, buttons)
 
     @staticmethod
     def _open_file(path):
@@ -330,23 +358,11 @@ class RegisterPanel:
         tk.Label(body, text=reason, bg=ROW_BG, fg=U.WARN, font=U.font(10)).pack(anchor="w")
 
     def _info_row(self, it):
-        """1등이 아닌 기록: 곡 + 내 기록 vs 1등"""
+        """1등이 아닌 기록: [보기] [삭제]"""
         U = self.ui
-        fr = tk.Frame(self.list, bg=ROW_BG, padx=8, pady=6)
-        fr.pack(fill="x", pady=3)
-        tk.Frame(fr, bg=BTN_COLOR.get(it["button"], U.SUB), width=4).pack(side="left", fill="y", padx=(0, 8))
-        U.FlatButton(fr, "삭제", lambda p=it["path"]: self._delete([p])).pack(side="right")
-        U.FlatButton(fr, "보기", lambda p=it["path"]: self._open_file(p)).pack(side="right", padx=(0, 4))
-        body = tk.Frame(fr, bg=ROW_BG)
-        body.pack(side="left", fill="x", expand=True)
-        title = it["title"] if len(it["title"]) <= 20 else it["title"][:20] + "…"
-        judge = "HARD" if it["judge"] == "hard" else "MAX"
-        tk.Label(body, text=f"{it['button']} SC{it['level']}  {title}  {judge}", bg=ROW_BG,
-                 fg=U.TEXT, font=U.font(11, True)).pack(anchor="w")
-        top = f"{it['top_rate']} ({int(it['top_score']):,}) {it['top_player']}" if it["top_score"] else "-"
-        mine = f"{(it['score'] // 100) / 100:.2f}% ({it['score']:,})"
-        tk.Label(body, text=f"내   {mine}", bg=ROW_BG, fg=U.TEXT, font=U.font(12, True)).pack(anchor="w")
-        tk.Label(body, text=f"1등 {top}", bg=ROW_BG, fg=U.SUB, font=U.font(11)).pack(anchor="w")
+        self._record_row(it, lambda parent: [
+            U.FlatButton(parent, "보기", lambda p=it["path"]: self._open_file(p)),
+            U.FlatButton(parent, "삭제", lambda p=it["path"]: self._delete([p]))])
 
     # ------------------------------------------------------------ 등록 창
     def open_register(self, it, test=False):
