@@ -52,6 +52,7 @@ class RegisterPanel:
         self.items: list[dict] = []          # 1등 갱신 후보
         self.jobs: dict[str, Path] = {}      # record_key -> job 파일
         self.done = load_done()
+        self.proc = None                     # 열려 있는 등록 창 (하나만 씀)
         U = ui
         top = tk.Frame(parent, bg=U.CARD)
         top.pack(fill="x")
@@ -224,13 +225,18 @@ class RegisterPanel:
         job.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
         if not test:
             self.jobs[key] = job
+        # 등록 창이 이미 열려 있으면 새 창을 띄우지 않고 그 창에서 이 기록으로 바꿈
+        (JOB_DIR / "active.txt").write_text(str(job), encoding="utf-8")
+        if self.proc is not None and self.proc.poll() is None:
+            self.app.log(f"열려 있는 등록 창에서 바꿨어요: {it['title']}")
+            return
         if getattr(sys, "frozen", False):
             cmd = [sys.executable, "--register", str(job)]
         else:
             cmd = [sys.executable, str(Path(__file__).with_name("app.py")), "--register", str(job)]
         try:
             flags = 0x08000000 if os.name == "nt" else 0      # 콘솔 창 안 띄움
-            subprocess.Popen(cmd, creationflags=flags)
+            self.proc = subprocess.Popen(cmd, creationflags=flags)
             self.app.log(f"등록 창을 열었어요: {it['title']}")
         except Exception as e:
             self.app.log(f"등록 창을 열지 못했어요: {e}")

@@ -131,10 +131,16 @@ FILL_JS = r"""
 """
 
 
+ACTIVE_FILE = APP_DIR / "register" / "active.txt"    # 설정 창이 '지금 등록할 기록'을 적는 곳
+
+
 class Api:
     def __init__(self, job_path: Path):
-        self.path = job_path
-        self.job = json.loads(job_path.read_text(encoding="utf-8"))
+        self.switch(job_path)
+
+    def switch(self, job_path: Path):
+        self.path = Path(job_path)
+        self.job = json.loads(self.path.read_text(encoding="utf-8"))
 
     def _save(self):
         self.path.write_text(json.dumps(self.job, ensure_ascii=False, indent=1), encoding="utf-8")
@@ -187,9 +193,40 @@ def main(job_path: str):
             pass
 
     win.events.loaded += on_loaded
+
+    def watch_active():
+        """창 하나를 계속 씀: 설정 창에서 다른 기록의 [등록하기]를 누르면 이 창에서 새로 채움"""
+        import threading
+        import time
+
+        def loop():
+            last = str(api.path)
+            while True:
+                time.sleep(0.5)
+                try:
+                    cur = ACTIVE_FILE.read_text(encoding="utf-8").strip()
+                except Exception:
+                    continue
+                if cur and cur != last and Path(cur).exists():
+                    last = cur
+                    try:
+                        api.switch(Path(cur))
+                        win.load_url(CREATE_URL)
+                    except Exception:
+                        continue
+                    for step in (lambda: win.set_title(
+                                     f"기록 등록 — {api.job['title']} {api.job['button']} {api.job['lv']}"),
+                                 win.restore, win.show):
+                        try:
+                            step()                 # 창을 앞으로 (최소화돼 있으면 되살림)
+                        except Exception:
+                            pass
+
+        threading.Thread(target=loop, daemon=True).start()
+
     store = APP_DIR / "webview"            # 로그인 유지용 브라우저 저장소
     store.mkdir(parents=True, exist_ok=True)
-    webview.start(private_mode=False, storage_path=str(store))
+    webview.start(watch_active, private_mode=False, storage_path=str(store))
 
 
 def selftest(out_path: str):
