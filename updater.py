@@ -45,5 +45,5 @@ def check(force: bool = False):
         except Exception:
             pass   # 인터넷이 안 되면 다음에 다시
     if latest and is_newer(latest):
-        return latest.lstrip("v"), url
+        return latest.lstrip("vV"), url
     return None

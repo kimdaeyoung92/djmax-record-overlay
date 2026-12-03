@@ -28,6 +28,9 @@ DEFAULTS = {
     "update_checked_at": 0,     # 마지막으로 새 버전을 확인한 시각
     "update_latest": "",        # 그때 확인한 최신 버전
     "update_url": "",           # 최신 버전 다운로드 페이지
+    "obs_enabled": False,       # OBS 브라우저 소스 켜기
+    "obs_port": 18640,          # OBS 브라우저 소스 주소의 포트
+    "obs_only": False,          # True면 내 화면에는 안 띄우고 방송(OBS)에만
 }
 
 _data = dict(DEFAULTS)

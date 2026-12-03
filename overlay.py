@@ -10,7 +10,11 @@ FONT = "Malgun Gothic"
 
 
 class Layer:
-    def __init__(self, master):
+    def __init__(self, master, name=""):
+        self.name = name
+        self.on_change = None        # 보이는 내용이 바뀔 때 부름 (OBS 브라우저 소스로 보내기)
+        self.local = lambda: True    # False면 내 화면에는 안 띄움 (OBS 방송에만)
+        self.last = None             # 마지막으로 그린 (ops, scale, ox, oy)
         self.win = tk.Toplevel(master)
         self.win.geometry("1x1+0+0")
         self.win.overrideredirect(True)
@@ -64,9 +68,24 @@ class Layer:
         self.canvas.create_polygon(pts, smooth=True, fill=fill,
                                    outline=outline if wd else "", width=wd)
 
+    def _changed(self):
+        if self.on_change:
+            try:
+                self.on_change(self)
+            except Exception:
+                pass
+
     def show(self, sx, sy, w, h, ops, scale, ox=0.0, oy=0.0):
         """ops(1080 기준 좌표)를 scale 배 해서 그리고, 화면 (sx, sy)에 w x h 크기로 표시.
         ox, oy: 창 왼쪽 위가 되는 1080 기준 좌표"""
+        self.last = (ops, scale, ox, oy)
+        if not self.local():                 # 방송에만 보이기: 내 화면 창은 숨긴 채로 둠
+            self.canvas.delete("all")
+            self._hide_native()
+            self.visible = True
+            self.geom = (sx, sy, w, h)
+            self._changed()
+            return
         c = self.canvas
         c.delete("all")
         X = lambda v: (v - ox) * scale
@@ -116,17 +135,22 @@ class Layer:
         self.win.update()
         self.visible = True
         self.geom = (sx, sy, w, h)
+        self._changed()
 
     def move(self, x, y):
         _, _, w, h = self.geom
         self.geom = (x, y, w, h)
-        if winapi.IS_WIN:
-            winapi.move_window(self.hwnd, x, y)
-        else:
-            self.win.geometry(f"+{x}+{y}")
+        if self.local():
+            if winapi.IS_WIN:
+                winapi.move_window(self.hwnd, x, y)
+            else:
+                self.win.geometry(f"+{x}+{y}")
+        self._changed()
 
     def raise_(self):
         """맨 위로 다시 올리기 (조정 모드 배경보다 위에 있게)"""
+        if not self.local():
+            return
         if self.visible and winapi.IS_WIN:
             winapi.show_noactivate(self.hwnd, *self.geom)
         elif self.visible:
@@ -141,3 +165,5 @@ class Layer:
         self.canvas.delete("all")
         self._hide_native()
         self.visible = False
+        self.last = None
+        self._changed()

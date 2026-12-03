@@ -34,6 +34,7 @@ import render           # noqa: E402
 import settings         # noqa: E402
 import updater          # noqa: E402
 from core import analyze   # noqa: E402
+from obs import ObsServer           # noqa: E402
 from overlay import Layer           # noqa: E402
 from paths import EXAMPLE_FILE, ICON_FILE, LICENSE_DIR, USER_ICON_FILE  # noqa: E402
 from version import __version__  # noqa: E402
@@ -146,12 +147,19 @@ class App:
         self.card_prm = None
         self.bd_align = {}
         self.logs: list[str] = []
+        self.obs = ObsServer()             # OBS 브라우저 소스
+        self.draw_rect = None              # 박스·패널을 그릴 때 기준이 된 게임 화면 (x, y, w, h)
 
         self._build_ui()
-        self.cards = Layer(self.root)     # 카드 밑 박스
-        self.panel = Layer(self.root)     # 오른쪽 패널
+        self.cards = Layer(self.root, "cards")     # 카드 밑 박스
+        self.panel = Layer(self.root, "panel")     # 오른쪽 패널
         for layer in (self.cards, self.panel):
             layer.set_icon(settings.icon_path())
+            layer.on_change = self._obs_sync
+            # 방송에만 보이기를 켜도 위치 조정 중에는 내 화면에 보여야 함
+            layer.local = lambda: self.editing or not (settings.get("obs_enabled") and settings.get("obs_only"))
+        if settings.get("obs_enabled"):
+            self._obs_start()
 
         self.hotkeys = winapi.HotkeyManager(
             on_event=lambda a: self.events.put(("hotkey", a)),
@@ -268,6 +276,25 @@ class App:
         ent.pack(side="right", ipady=4, padx=(10, 0))
         ent.bind("<KeyRelease>", lambda e: self._on_id_change())
         self._update_icon_preview()
+
+        # -- OBS 방송
+        b = card(right, "OBS 방송  ·  기록 박스를 방송 화면에도 보이게")
+        r = row(b)
+        tk.Label(r, text="OBS 브라우저 소스", bg=CARD, fg=TEXT, font=font(10)).pack(side="left")
+        Switch(r, settings.get("obs_enabled"), self._set_obs_enabled).pack(side="right")
+        r = row(b)
+        FlatButton(r, "주소 복사", self._copy_obs_url).pack(side="right")
+        self.obs_url_label = tk.Label(r, text="", bg=CARD, fg=SUB, font=font(10, True), anchor="w")
+        self.obs_url_label.pack(side="left")
+        r = row(b)
+        tk.Label(r, text="내 화면에는 안 띄우기 (방송에만 보이기)", bg=CARD, fg=TEXT,
+                 font=font(10)).pack(side="left")
+        Switch(r, settings.get("obs_only"), self._set_obs_only).pack(side="right")
+        tk.Label(b, text="OBS 소스 + → 브라우저 → 주소 붙여넣기, 너비 1920 · 높이 1080\n"
+                         "→ 게임 캡처 위에 놓고 우클릭 → 변환 → 화면에 맞추기",
+                 bg=CARD_HI, fg="#c8c8d4", font=font(9), anchor="w", justify="left",
+                 padx=10, pady=6).pack(fill="x", pady=(4, 0))
+        self._update_obs_label()
 
         # -- 기록 등록 도우미 (오른쪽 한 줄 전체)
         b = card(right, "기록 등록 도우미  ·  hard-archive 1등 갱신 기록 등록", grow=True)
@@ -652,6 +679,7 @@ class App:
 
     def _show_cards(self, **over):
         rect = self.edit_rect if self.editing else self.rect
+        self.draw_rect = rect
         x, y, w, h = rect
         s = w / L.BASE_W
         prm = self._card_params(**over)
@@ -683,6 +711,7 @@ class App:
     def _show_panel(self, at=None, scale=None):
         """at: 화면 좌표 (x, y)를 직접 지정 (크기 조정 중), scale: 패널 배율 직접 지정"""
         rect = self.edit_rect if self.editing else (self.rect or winapi.game_rect()[0])
+        self.draw_rect = rect
         gx, gy, gw, gh = rect
         s = gw / L.BASE_W
         ps = scale if scale is not None else float(settings.get("panel_scale") or 1.0)
@@ -698,6 +727,65 @@ class App:
             sx = max(gx, min(sx, gx + gw - w))       # 게임 화면 밖으로 안 나가게
             sy = max(gy, min(sy, gy + gh - h))
         self.panel.show(sx, sy, w, h, ops, s)
+
+    # ============================================================ OBS 브라우저 소스
+    def _obs_start(self):
+        err = self.obs.start(int(settings.get("obs_port") or 18640))
+        if err:
+            self.log(f"OBS 브라우저 소스를 못 켰어요: {err}")
+        else:
+            for layer in (self.cards, self.panel):
+                self._obs_sync(layer)
+        self._update_obs_label()
+
+    def _set_obs_enabled(self, v):
+        settings.set("obs_enabled", v)
+        if v:
+            self._obs_start()
+            if self.obs.running:
+                self.log("OBS 브라우저 소스를 켰어요. 주소를 OBS에 붙여넣으세요.")
+        else:
+            self.obs.stop()
+            self._update_obs_label()
+        self._refresh_local_layers()
+
+    def _set_obs_only(self, v):
+        settings.set("obs_only", v)
+        self._refresh_local_layers()
+
+    def _refresh_local_layers(self):
+        """'방송에만 보이기'를 바꾸면 지금 떠 있는 박스·패널을 내 화면에 다시 띄우거나 숨김"""
+        for layer in (self.cards, self.panel):
+            if layer.visible and layer.last:
+                layer.show(*layer.geom, *layer.last)
+
+    def _update_obs_label(self):
+        if not hasattr(self, "obs_url_label"):
+            return
+        if self.obs.running:
+            self.obs_url_label.config(text=self.obs.url(), fg=ACCENT_HI)
+        else:
+            port = int(settings.get("obs_port") or 18640)
+            self.obs_url_label.config(text=f"http://127.0.0.1:{port}/  (꺼짐)", fg=SUB)
+
+    def _copy_obs_url(self):
+        url = self.obs.url() or f"http://127.0.0.1:{int(settings.get('obs_port') or 18640)}/"
+        self.root.clipboard_clear()
+        self.root.clipboard_append(url)
+        self.log("OBS 주소를 복사했어요." + ("" if self.obs.running else " (OBS 브라우저 소스를 켜야 보여요)"))
+
+    def _obs_sync(self, layer):
+        """박스·패널이 바뀔 때마다 OBS 화면(1920x1080 기준)에도 같은 자리에 그림"""
+        if not self.obs.running:
+            return
+        if not layer.visible or not layer.last or not self.draw_rect:
+            self.obs.clear(layer.name)
+            return
+        ops, scale, ox, oy = layer.last
+        gx, gy = self.draw_rect[0], self.draw_rect[1]
+        sx, sy = layer.geom[0], layer.geom[1]
+        self.obs.set_layer(layer.name, ops, (sx - gx) / scale - ox, (sy - gy) / scale - oy,
+                           alpha=250 if layer is self.cards else 240)
 
     # ============================================================ 위치·크기 조정 모드
     def _toggle_edit(self):
